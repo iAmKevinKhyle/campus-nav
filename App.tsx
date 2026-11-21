@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, SafeAreaView, ScrollView, StatusBar, StyleSheet,
+  ActivityIndicator, ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { initializeDatabase, listFacilities } from './src/db/database';
 import { Facility } from './src/types/campus';
 
@@ -14,6 +16,14 @@ const COLORS = {
 };
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
   const [ready, setReady] = useState(false);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [query, setQuery] = useState('');
@@ -66,7 +76,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.bg} />
+      <StatusBar style="dark" />
       {screen === 'home' && <>
         <View style={styles.homeTop}>
           <Text style={styles.brand}>CampusNav <Text style={{ color: COLORS.blue }}>AR</Text></Text>
