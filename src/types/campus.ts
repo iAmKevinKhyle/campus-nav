@@ -1,3 +1,4 @@
+
 export type Facility = {
   id: string;
   name: string;
@@ -8,6 +9,30 @@ export type Facility = {
   floorLabel: string;
   roomLabel: string;
   destinationNodeId: string;
+};
+
+export type CampusPlace = {
+  id: string;
+  name: string;
+  category: string;
+  description?: string;
+  destinationNodeId: string;
+};
+
+export type OutdoorNode = {
+  id: string;
+  label: string;
+  kind: 'gate' | 'junction' | 'building-entrance' | 'landmark';
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type OutdoorEdge = {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  distanceMeters: number;
+  pathType: 'sidewalk' | 'pathway' | 'dirt-pathway' | 'road' | 'dirt-road';
 };
 
 export type IndoorNode = {
