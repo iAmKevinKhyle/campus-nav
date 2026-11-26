@@ -25,6 +25,7 @@ import {
   Facility,
   CampusPlace,
 } from './src/types/campus';
+import { getCurrentCoordinates, CurrentCoordinates } from './src/location/location';
 
 type Destination =
   | { type: 'indoor'; data: Facility }
@@ -64,6 +65,9 @@ function AppContent() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Destination | null>(null);
   const [screen, setScreen] = useState<Screen>('home');
+  const [gpsLocation, setGpsLocation] = useState<CurrentCoordinates | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -124,6 +128,26 @@ function AppContent() {
       );
     });
   }, [destinations, query]);
+
+  const testGPS = async () => {
+    try {
+      setGpsLoading(true);
+      setGpsError(null);
+      setGpsLocation(null);
+
+      const location = await getCurrentCoordinates();
+
+      setGpsLocation(location);
+    } catch (error) {
+      setGpsError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to retrieve your location.'
+      );
+    } finally {
+      setGpsLoading(false);
+    }
+  };
 
   const selectDestination = (item: Destination) => {
     setSelected(item);
@@ -192,10 +216,12 @@ function AppContent() {
     label,
     onPress,
     secondary = false,
+    disabled = false
   }: {
     label: string;
     onPress: () => void;
     secondary?: boolean;
+    disabled?: boolean;
   }) => (
     <TouchableOpacity
       onPress={onPress}
@@ -203,6 +229,7 @@ function AppContent() {
         styles.button,
         secondary && styles.secondaryButton,
       ]}
+      disabled={disabled}
     >
       <Text
         style={[
@@ -228,6 +255,36 @@ function AppContent() {
             <Text style={styles.subtitle}>
               Offline campus navigation
             </Text>
+          </View>
+
+          <View style={{ marginVertical: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 8 }}>
+              GPS Location Test
+            </Text>
+
+            <Button
+              label={gpsLoading ? 'Getting Location...' : 'Test My GPS'}
+              onPress={testGPS}
+              disabled={gpsLoading}
+            />
+
+            {gpsLocation && (
+              <View style={{ marginTop: 12 }}>
+                <Text>Latitude: {gpsLocation.latitude}</Text>
+                <Text>Longitude: {gpsLocation.longitude}</Text>
+                <Text>
+                  Accuracy: {gpsLocation.accuracy !== null
+                    ? `${gpsLocation.accuracy.toFixed(1)} meters`
+                    : 'Unavailable'}
+                </Text>
+              </View>
+            )}
+
+            {gpsError && (
+              <Text style={{ color: 'red', marginTop: 12 }}>
+                {gpsError}
+              </Text>
+            )}
           </View>
 
           <ScrollView contentContainerStyle={styles.content}>
@@ -554,7 +611,7 @@ function AppContent() {
             <Button
               label="Not yet — stay on this step"
               secondary
-              onPress={() => {}}
+              onPress={() => { }}
             />
           </View>
         </>
