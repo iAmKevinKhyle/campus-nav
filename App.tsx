@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -26,6 +26,10 @@ import {
   CampusPlace,
 } from './src/types/campus';
 import { getCurrentCoordinates, CurrentCoordinates } from './src/location/location';
+import {
+  calculateOutdoorRoute,
+  OutdoorRoute,
+} from './src/navigation/outdoorRouting';
 
 type Destination =
   | { type: 'indoor'; data: Facility }
@@ -68,6 +72,9 @@ function AppContent() {
   const [gpsLocation, setGpsLocation] = useState<CurrentCoordinates | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [outdoorRoute, setOutdoorRoute] = useState<OutdoorRoute | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -151,16 +158,118 @@ function AppContent() {
 
   const selectDestination = (item: Destination) => {
     setSelected(item);
+    setOutdoorRoute(null);
+    setRouteError(null);
     setScreen('details');
   };
 
-  const startNavigation = () => {
+  const startNavigation = async () => {
     if (!selected) return;
 
-    if (selected.type === 'outdoor') {
+    setRouteLoading(true);
+    setRouteError(null);
+    setOutdoorRoute(null);
+
+    try {
+      // Get a fresh GPS position for this navigation request.
+      const location = await getCurrentCoordinates();
+      setGpsLocation(location);
+
+      // Candidate outdoor entrances for each destination.
+      const outdoorCandidates: Record<string, string[]> = {
+        'campus-gate': ['campus-gate'],
+        'cvsu-silang-circle': ['cvsu-circle'],
+
+        'building-1': [
+          'entrance-building-1-a',
+          'entrance-building-1-b',
+          'entrance-building-1-c',
+        ],
+
+        'building-2': [
+          'entrance-building-2-a',
+          'entrance-building-2-b',
+          'entrance-building-2-c',
+        ],
+
+        'building-3': [
+          'entrance-building-3-a',
+          'entrance-building-3-b',
+          'entrance-building-3-c',
+        ],
+
+        'canteen': ['entrance-canteen-open'],
+        'hostel': ['entrance-hostel'],
+
+        'gymnasium': [
+          'entrance-gym-a',
+          'entrance-gym-b',
+          'entrance-gym-c',
+        ],
+
+        'stage': ['stage'],
+
+        'backstage': [
+          'entrance-backstage-a',
+          'entrance-backstage-b',
+        ],
+
+        'kubo-1': ['kubo-1'],
+        'kubo-2': ['kubo-2'],
+        'kubo-3': ['kubo-3'],
+        'kubo-4': ['kubo-4'],
+      };
+
+      // Indoor destinations use their building's outdoor entrances.
+      const buildingCandidates: Record<string, string[]> = {
+        'building-1': [
+          'entrance-building-1-a',
+          'entrance-building-1-b',
+          'entrance-building-1-c',
+        ],
+        'building-2': [
+          'entrance-building-2-a',
+          'entrance-building-2-b',
+          'entrance-building-2-c',
+        ],
+        'building-3': [
+          'entrance-building-3-a',
+          'entrance-building-3-b',
+          'entrance-building-3-c',
+        ],
+      };
+
+      const candidateIds = selected.type === 'indoor'
+        ? buildingCandidates[selected.data.buildingId]
+        : outdoorCandidates[selected.data.id];
+
+      if (!candidateIds || candidateIds.length === 0) {
+        throw new Error(
+          'This destination does not have a verified outdoor route yet.'
+        );
+      }
+
+      // Calculate routes to all candidate entrances.
+      const routes = candidateIds.map(id =>
+        calculateOutdoorRoute(location, id)
+      );
+
+      // Select the entrance with the shortest walking route.
+      routes.sort(
+        (a, b) => a.distanceMeters - b.distanceMeters
+      );
+
+      setOutdoorRoute(routes[0]);
       setScreen('outdoor');
-    } else {
-      setScreen('outdoor');
+
+    } catch (error) {
+      setRouteError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to calculate the outdoor route.'
+      );
+    } finally {
+      setRouteLoading(false);
     }
   };
 
@@ -507,9 +616,20 @@ function AppContent() {
               </>
             )}
 
+            {routeError && (
+              <Text style={{ color: 'red' }}>
+                {routeError}
+              </Text>
+            )}
+
             <Button
-              label="Navigate to this destination"
+              label={
+                routeLoading
+                  ? 'Calculating route...'
+                  : 'Navigate to this destination'
+              }
               onPress={startNavigation}
+              disabled={routeLoading}
             />
           </ScrollView>
         </>
@@ -520,16 +640,53 @@ function AppContent() {
           <Header title="Outdoor route" />
 
           <ScrollView contentContainerStyle={styles.content}>
-            <RouteMap />
+            <View style={styles.infoCard}>
+              <Text style={styles.mapTitle}>
+                Outdoor route calculated
+              </Text>
+
+              {outdoorRoute ? (
+                <>
+                  <Info
+                    label="Route destination"
+                    value={outdoorRoute.destinationName}
+                  />
+
+                  <Info
+                    label="Walking distance"
+                    value={`${outdoorRoute.distanceMeters.toFixed(1)} meters`}
+                  />
+
+                  <Info
+                    label="GPS to pathway"
+                    value={`${outdoorRoute.startSnapDistanceMeters.toFixed(2)} meters`}
+                  />
+
+                  <Info
+                    label="Route segments"
+                    value={String(outdoorRoute.edgeIds.length)}
+                  />
+
+                  <Info
+                    label="Route coordinates"
+                    value={String(outdoorRoute.coordinates.length)}
+                  />
+                </>
+              ) : (
+                <Text style={styles.body}>
+                  No calculated route is available.
+                </Text>
+              )}
+            </View>
 
             <Text style={styles.destinationTitle}>
               Walk to {destinationName()}
             </Text>
 
             <Text style={styles.body}>
-              Follow the campus walkways toward your selected
-              destination. The actual route will be calculated
-              after campus paths and GPS positions are mapped.
+              The route was calculated using your current GPS position
+              and the campus's locally stored pedestrian network.
+              Follow the mapped walkways toward the destination.
             </Text>
 
             {selected.type === 'indoor' ? (
