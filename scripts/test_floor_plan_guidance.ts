@@ -1,4 +1,5 @@
 declare const require: {
+  (id: string): { existsSync: (path: string) => boolean };
   extensions: Record<
     string,
     (module: { exports: unknown }, filename: string) => void
@@ -14,7 +15,13 @@ require.extensions['.jpeg'] = mockLocalImage;
 async function runFloorPlanTests() {
   const [
     { sampleFacilities },
-    { FLOORS, getFloorPlan, getRoomGuidance },
+    {
+      FLOORS,
+      ROOM_HIGHLIGHTS,
+      ROOMS_NEEDING_VERIFICATION,
+      getFloorPlan,
+      getRoomGuidance,
+    },
   ] = await Promise.all([
     import('../src/data/seed'),
     import('../src/indoor/floorPlanData'),
@@ -38,6 +45,7 @@ async function runFloorPlanTests() {
     ...missingPlanFacility,
     buildingId: 'unmapped-building',
   });
+  const unconfiguredRoom = getGuidance('b2-room-215d');
 
   assert(
     Boolean(room111.floorLabel === 'Ground Floor'
@@ -63,7 +71,7 @@ async function runFloorPlanTests() {
     'Building 3 Room 355 must resolve to its fifth-floor plan and highlight.'
   );
   assert(
-    !getGuidance('b1-room-112b').highlightRegion,
+    !unconfiguredRoom.highlightRegion,
     'Rooms without configured boundaries must not receive a highlight.'
   );
   assert(
@@ -82,6 +90,60 @@ async function runFloorPlanTests() {
     'Configured highlight polygons must use valid normalized coordinates.'
   );
   assert(
+    Object.values(ROOM_HIGHLIGHTS).every(({ floorId, roomNumber, name, visibleLabel, region }) =>
+      FLOORS.some(floor => floor.id === floorId && floor.plan)
+      && Boolean(roomNumber || name || visibleLabel)
+      && region.polygon.length >= 3
+      && region.polygon.every(point =>
+        Number.isFinite(point.x)
+        && Number.isFinite(point.y)
+        && point.x >= 0
+        && point.x <= 1
+        && point.y >= 0
+        && point.y <= 1
+      )
+    ),
+    'Every catalogued room must reference a floor and have a valid normalized polygon.'
+  );
+  assert(
+    Object.values(ROOM_HIGHLIGHTS).every(({ floorId }) =>
+      Boolean(getFloorPlan(
+        FLOORS.find(floor => floor.id === floorId)?.buildingId ?? '',
+        FLOORS.find(floor => floor.id === floorId)?.floorNumber ?? -1
+      ))
+    ),
+    'Every configured room must refer to an existing floor.'
+  );
+  assert(
+    FLOORS.every(floor =>
+      Boolean(floor.plan && require('node:fs').existsSync(floor.plan.assetPath))
+    ),
+    'Every floor-plan asset reference must point to an existing local file.'
+  );
+  assert(
+    ['b1-room-111', 'b1-room-121', 'b2-room-215', 'b3-room-355'].every(id =>
+      ROOM_HIGHLIGHTS[id]?.region.status === 'verified'
+    ),
+    'All four existing verified room highlights must remain configured.'
+  );
+  assert(
+    ROOMS_NEEDING_VERIFICATION.every(({ floorId }) =>
+      FLOORS.some(floor => floor.id === floorId)
+    ),
+    'Every manual-verification note must refer to an existing floor.'
+  );
+  assert(
+    sampleFacilities.every(facility => {
+      const highlight = ROOM_HIGHLIGHTS[facility.id];
+      if (!highlight) return true;
+      return highlight.floorId === getFloorPlan(
+        facility.buildingId,
+        facility.floorNumber
+      )?.id;
+    }),
+    'Configured seed destinations must use their actual building and floor.'
+  );
+  assert(
     getFloorPlan('unknown-building', 0) === null,
     'An unsupported building/floor must report a missing floor plan.'
   );
@@ -90,8 +152,14 @@ async function runFloorPlanTests() {
     'Every configured floor must reference a local static image asset.'
   );
 
+  const floorBreakdown = FLOORS.map(floor => {
+    const count = Object.values(ROOM_HIGHLIGHTS)
+      .filter(room => room.floorId === floor.id)
+      .length;
+    return `${floor.buildingId} ${floor.floorLabel}: ${count}`;
+  }).join('; ');
   console.log(
-    'PASS: Building 1 Rooms 111/121, Building 2 Room 215, Building 3 Room 355, and missing-data behavior'
+    `PASS: ${Object.keys(ROOM_HIGHLIGHTS).length} room polygons; all floors/assets valid; verified highlights preserved; ${floorBreakdown}`
   );
 }
 

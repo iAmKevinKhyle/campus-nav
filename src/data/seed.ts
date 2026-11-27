@@ -101,7 +101,7 @@ export const sampleFacilities: Facility[] = [
   // BUILDING 3 — GROUND FLOOR
   {
     id: 'b3-room-311b',
-    name: 'Admin',
+    name: 'Registrar',
     category: 'Office',
     buildingId: 'building-3',
     buildingName: 'Building 3',
