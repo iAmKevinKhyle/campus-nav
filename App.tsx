@@ -470,10 +470,10 @@ function AppContent() {
         <>
           <View style={styles.homeTop}>
             <Text style={styles.brand}>
-              CampusNav <Text style={{ color: COLORS.blue }}>AR</Text>
+              CampusNav
             </Text>
             <Text style={styles.subtitle}>
-              Offline campus navigation
+              Campus Guide
             </Text>
           </View>
 
@@ -527,14 +527,14 @@ function AppContent() {
                           style={[
                             styles.simulatorChoice,
                             selectedSimulatorStart?.id === location.id
-                              && styles.simulatorChoiceSelected,
+                            && styles.simulatorChoiceSelected,
                           ]}
                         >
                           <Text
                             style={[
                               styles.simulatorChoiceText,
                               selectedSimulatorStart?.id === location.id
-                                && styles.simulatorChoiceTextSelected,
+                              && styles.simulatorChoiceTextSelected,
                             ]}
                           >
                             {location.name}
@@ -587,75 +587,6 @@ function AppContent() {
               </View>
             )}
 
-            <View style={styles.mapCard}>
-              <Text style={styles.mapTitle}>
-                CvSU Silang Campus
-              </Text>
-              <Text style={styles.mapHint}>
-                Campus map preview · survey data
-              </Text>
-
-              <View style={styles.mapCanvas}>
-                <View style={[styles.road, { top: '48%' }]} />
-                <View
-                  style={[
-                    styles.road,
-                    {
-                      left: '48%',
-                      width: 10,
-                      height: '100%',
-                    },
-                  ]}
-                />
-
-                <View
-                  style={[
-                    styles.building,
-                    { top: '12%', left: '9%' },
-                  ]}
-                >
-                  <Text style={styles.buildingText}>Gate</Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.building,
-                    { top: '14%', right: '10%' },
-                  ]}
-                >
-                  <Text style={styles.buildingText}>Bldg. 3</Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.building,
-                    { bottom: '12%', left: '12%' },
-                  ]}
-                >
-                  <Text style={styles.buildingText}>Bldg. 1</Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.building,
-                    { bottom: '12%', right: '9%' },
-                  ]}
-                >
-                  <Text style={styles.buildingText}>Bldg. 2</Text>
-                </View>
-
-                <View style={styles.userDot}>
-                  <View style={styles.userDotInner} />
-                </View>
-              </View>
-
-              <Text style={styles.mapFootnote}>
-                Illustrative only. Accurate map positions and
-                offline map data will be added after manual pin
-                placement.
-              </Text>
-            </View>
-
             <Text style={styles.sectionTitle}>
               Where do you want to go?
             </Text>
@@ -674,6 +605,11 @@ function AppContent() {
 
             {filtered
               .filter(item => item.type === 'indoor')
+              .sort((a, b) =>
+                (a?.data?.name ?? '').localeCompare(b?.data?.name ?? '', undefined, {
+                  sensitivity: 'base',
+                })
+              )
               .map(item => {
                 if (item.type !== 'indoor') return null;
 
@@ -710,6 +646,11 @@ function AppContent() {
 
             {filtered
               .filter(item => item.type === 'outdoor')
+              .sort((a, b) =>
+                (a?.data?.name ?? '').localeCompare(b?.data?.name ?? '', undefined, {
+                  sensitivity: 'base',
+                })
+              )
               .map(item => {
                 if (item.type !== 'outdoor') return null;
 
@@ -917,7 +858,7 @@ function AppContent() {
                 routeLocationSource === 'simulator'
                   ? 'the clearly labeled simulated position'
                   : 'your current GPS position'
-                } and the campus&apos;s locally stored pedestrian network.
+              } and the campus&apos;s locally stored pedestrian network.
               Follow the mapped walkways toward the destination.
             </Text>
 
