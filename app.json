@@ -13,7 +13,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0755D9"
-      }
+      },
+      "package": "com.kevin_khyle_gepulle.CampusNav"
     },
     "web": {
       "favicon": "./assets/favicon.png"
