@@ -1,8 +1,18 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
 import type { Room } from '../indoor/floorPlanData';
+import { useState } from 'react';
 
 export default function FloorPlanViewer({ room }: { room: Room }) {
+  const [availableWidth, setAvailableWidth] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
   const plan = room.floorPlanAsset;
 
   if (!plan) {
@@ -30,17 +40,33 @@ export default function FloorPlanViewer({ room }: { room: Room }) {
     )
     : null;
   const roomLabel = room.roomNumber || room.name || 'Destination';
+  const maxImageHeight = Math.min(windowHeight * 0.45, 420);
+  const imageScale = availableWidth > 0
+    ? Math.min(
+      Math.max(availableWidth - 2, 0) / plan.width,
+      maxImageHeight / plan.height
+    )
+    : 0;
+  const imageWidth = plan.width * imageScale;
+  const imageHeight = plan.height * imageScale;
+
+  const handleContainerLayout = (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    setAvailableWidth(current => current === width ? current : width);
+  };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.imageFrame}>
+    <View style={styles.container} onLayout={handleContainerLayout}>
+      <View
+        style={[
+          styles.imageFrame,
+          { width: imageWidth, height: imageHeight },
+        ]}
+      >
         <Image
           source={plan.source}
-          style={[
-            styles.floorPlanImage,
-            { aspectRatio: plan.width / plan.height },
-          ]}
-          resizeMode="contain"
+          style={styles.floorPlanImage}
+          resizeMode="stretch"
           accessibilityLabel={`${room.buildingId}, ${room.floorLabel} floor plan`}
         />
         {region && labelPoint && (
@@ -106,10 +132,10 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     gap: 8,
+    alignItems: 'center',
   },
   imageFrame: {
-    width: '100%',
-    maxHeight: 420,
+    alignSelf: 'center',
     overflow: 'hidden',
     borderRadius: 10,
     borderWidth: 1,
@@ -118,7 +144,7 @@ const styles = StyleSheet.create({
   },
   floorPlanImage: {
     width: '100%',
-    maxHeight: 420,
+    height: '100%',
   },
   overlay: {
     ...StyleSheet.absoluteFill,
