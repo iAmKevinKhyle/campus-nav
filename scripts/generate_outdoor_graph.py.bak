@@ -1,0 +1,338 @@
+import json
+from collections import defaultdict
+from pathlib import Path
+
+from pyproj import Transformer
+from shapely.geometry import LineString, shape
+from shapely.ops import nearest_points, substring, transform, unary_union
+
+SOURCE = Path("assets/maps/campus-map.geojson")
+OUTPUT = Path("assets/maps/outdoor-graph.json")
+
+SNAP_TOLERANCE = 0.15
+EXCLUDED_POINTS = {"guard-house", "back-stage"}
+
+TO_METERS = Transformer.from_crs(
+    "EPSG:4326", "EPSG:32651", always_xy=True
+).transform
+
+TO_WGS84 = Transformer.from_crs(
+    "EPSG:32651", "EPSG:4326", always_xy=True
+).transform
+
+
+def project_geometry(geometry):
+    return transform(TO_METERS, geometry)
+
+
+def coord_key(x, y):
+    return round(x, 3), round(y, 3)
+
+
+def get_lines(geometry):
+    if geometry.geom_type == "LineString":
+        return [geometry]
+
+    if geometry.geom_type in ("MultiLineString", "GeometryCollection"):
+        result = []
+        for part in geometry.geoms:
+            result.extend(get_lines(part))
+        return result
+
+    return []
+
+
+def main():
+    with SOURCE.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    source_paths = []
+    points = []
+
+    for feature in data["features"]:
+        if not feature.get("geometry"):
+            continue
+
+        props = feature.get("properties", {})
+        geometry = project_geometry(shape(feature["geometry"]))
+
+        if props.get("category") == "pathway":
+            if geometry.geom_type != "LineString":
+                raise ValueError(
+                    f"Unexpected pathway geometry: {props.get('id')}"
+                )
+
+            source_paths.append({
+                "id": props.get("id"),
+                "name": props.get("name", "Unnamed pathway"),
+                "pathType": props.get("path_type", "pathway"),
+                "accessibleSourceValue": props.get("accessible"),
+                "geometry": geometry,
+            })
+
+        elif geometry.geom_type == "Point":
+            feature_id = props.get("id")
+
+            if feature_id in EXCLUDED_POINTS:
+                continue
+
+            points.append({
+                "id": feature_id,
+                "name": props.get("name", "Unnamed point"),
+                "category": props.get("category"),
+                "geometry": geometry,
+            })
+
+    if not source_paths:
+        raise RuntimeError("No pathway features found.")
+
+    # Dissolve duplicate/overlapping walkways and node intersections.
+    network = unary_union([
+        path["geometry"] for path in source_paths
+    ])
+
+    components = [
+        line for line in get_lines(network)
+        if line.length > 0.001
+    ]
+
+    if not components:
+        raise RuntimeError("No usable pathway geometry was produced.")
+
+    print(f"Noded pathway components: {len(components)}")
+    print(f"Physical network length: {network.length:.2f} m")
+
+    # Associate each eligible point with its nearest pathway component.
+    # Store its position along that component so the component can be split.
+    component_splits = defaultdict(list)
+    snapped_points = {}
+    unconnected_points = []
+
+    for item in points:
+        nearest = nearest_points(item["geometry"], network)[1]
+        distance = item["geometry"].distance(nearest)
+
+        if distance > SNAP_TOLERANCE:
+            unconnected_points.append({
+                "id": item["id"],
+                "name": item["name"],
+                "distanceMeters": round(distance, 3),
+            })
+            continue
+
+        component = min(
+            components,
+            key=lambda line: line.distance(nearest)
+        )
+
+        measure = component.project(nearest)
+        coordinate = coord_key(nearest.x, nearest.y)
+
+        snapped_points[item["id"]] = {
+            "coordinate": coordinate,
+            "distanceMeters": round(distance, 3),
+        }
+
+        component_splits[id(component)].append(measure)
+
+    # Build physical edges from the actual noded network.
+    # Each edge is a section of one physical walkway, not a duplicate path.
+    raw_edges = {}
+
+    for component in components:
+        measures = [0.0, component.length]
+        measures.extend(component_splits[id(component)])
+
+        # Deduplicate split positions at millimeter precision.
+        measures = sorted(set(round(m, 3) for m in measures))
+
+        for index in range(1, len(measures)):
+            start = measures[index - 1]
+            end = measures[index]
+
+            if end - start <= 0.001:
+                continue
+
+            section = substring(component, start, end)
+
+            if section.geom_type != "LineString" or section.length <= 0.001:
+                continue
+
+            coordinates = [
+                coord_key(x, y)
+                for x, y in section.coords
+            ]
+
+            start_coord = coordinates[0]
+            end_coord = coordinates[-1]
+
+            if start_coord == end_coord:
+                continue
+
+            # Determine which original paths genuinely cover this section.
+            midpoint = section.interpolate(0.5, normalized=True)
+            matching_paths = []
+
+            for source in source_paths:
+                overlap = section.intersection(
+                    source["geometry"]
+                ).length
+
+                coverage_ratio = overlap / section.length
+
+                if (
+                    coverage_ratio >= 0.80
+                    and source["geometry"].distance(midpoint) <= 0.03
+                ):
+                    matching_paths.append(source)
+
+            edge_key = tuple(sorted((start_coord, end_coord)))
+
+            if edge_key not in raw_edges:
+                raw_edges[edge_key] = {
+                    "from": edge_key[0],
+                    "to": edge_key[1],
+                    "distanceMeters": round(section.length, 3),
+                    "coordinates": coordinates,
+                    "sourcePaths": {},
+                }
+
+            for source in matching_paths:
+                raw_edges[edge_key]["sourcePaths"][source["id"]] = {
+                    "id": source["id"],
+                    "name": source["name"],
+                    "pathType": source["pathType"],
+                    "accessibilitySourceValue":
+                        source["accessibleSourceValue"],
+                }
+
+    # Collect every endpoint into a unique graph node.
+    node_coordinates = set()
+
+    for edge in raw_edges.values():
+        node_coordinates.add(edge["from"])
+        node_coordinates.add(edge["to"])
+
+    for item in snapped_points.values():
+        node_coordinates.add(item["coordinate"])
+
+    sorted_coordinates = sorted(node_coordinates)
+
+    coordinate_to_id = {
+        coordinate: f"out-{index:04d}"
+        for index, coordinate in enumerate(sorted_coordinates, 1)
+    }
+
+    nodes = []
+
+    for x, y in sorted_coordinates:
+        longitude, latitude = TO_WGS84(x, y)
+
+        nodes.append({
+            "id": coordinate_to_id[(x, y)],
+            "x": x,
+            "y": y,
+            "longitude": longitude,
+            "latitude": latitude,
+        })
+
+    edges = []
+
+    for index, edge in enumerate(
+        sorted(
+            raw_edges.values(),
+            key=lambda item: (item["from"], item["to"])
+        ),
+        1
+    ):
+        source_paths_for_edge = sorted(
+            edge["sourcePaths"].values(),
+            key=lambda item: item["id"] or ""
+        )
+
+        edges.append({
+            "id": f"edge-{index:04d}",
+            "fromNodeId": coordinate_to_id[edge["from"]],
+            "toNodeId": coordinate_to_id[edge["to"]],
+            "distanceMeters": edge["distanceMeters"],
+            "coordinates": edge["coordinates"],
+            "bidirectional": True,
+            "pathTypes": sorted({
+                item["pathType"] for item in source_paths_for_edge
+            }),
+            "sourcePathIds": [
+                item["id"] for item in source_paths_for_edge
+            ],
+            "sourcePaths": source_paths_for_edge,
+            "accessibilityStatus": "unverified",
+        })
+
+    destinations = []
+
+    for item in points:
+        snapped = snapped_points.get(item["id"])
+
+        if not snapped:
+            continue
+
+        destinations.append({
+            "featureId": item["id"],
+            "name": item["name"],
+            "category": item["category"],
+            "nodeId": coordinate_to_id[snapped["coordinate"]],
+            "snapDistanceMeters": snapped["distanceMeters"],
+        })
+
+    # Detect physical edges that could not be associated with source paths.
+    edges_without_source = [
+        edge["id"] for edge in edges
+        if not edge["sourcePathIds"]
+    ]
+
+    output = {
+        "metadata": {
+            "source": str(SOURCE),
+            "coordinateSystem": "EPSG:32651",
+            "distanceUnit": "meters",
+            "snapToleranceMeters": SNAP_TOLERANCE,
+            "pathwayFeatureCount": len(source_paths),
+            "nodedNetworkComponents": len(components),
+            "networkLengthMeters": round(network.length, 3),
+            "overlappingPathwaysMerged": True,
+            "accessibilityVerified": False,
+        },
+        "nodes": nodes,
+        "edges": edges,
+        "destinations": destinations,
+        "unconnectedPoints": unconnected_points,
+        "edgesWithoutSourcePaths": edges_without_source,
+        "excludedFeatures": sorted(EXCLUDED_POINTS),
+    }
+
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+
+    with OUTPUT.open("w", encoding="utf-8") as f:
+        json.dump(output, f, indent=2, ensure_ascii=False)
+
+    print("\n=== OUTDOOR GRAPH GENERATED ===")
+    print(f"Nodes: {len(nodes)}")
+    print(f"Physical edges: {len(edges)}")
+    print(f"Destinations: {len(destinations)}")
+    print(f"Unconnected points: {len(unconnected_points)}")
+    print(f"Edges without source paths: {len(edges_without_source)}")
+    print(f"Output: {OUTPUT}")
+
+    if unconnected_points:
+        print("\n=== UNCONNECTED POINTS ===")
+        for item in unconnected_points:
+            print(
+                f"{item['id']}: {item['distanceMeters']:.3f} m"
+            )
+
+    if edges_without_source:
+        print("\n=== EDGES WITHOUT SOURCE PATHS ===")
+        print(", ".join(edges_without_source))
+
+
+if __name__ == "__main__":
+    main()
