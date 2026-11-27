@@ -1,18 +1,84 @@
-import { calculateOutdoorRoute } from '../src/navigation/outdoorRouting';
+import { readFileSync } from 'node:fs';
+import {
+  calculateOutdoorRoute,
+  getOutdoorNodePosition,
+  wgs84ToOutdoorMapCoordinate,
+} from '../src/navigation/outdoorRouting';
 import {
   buildSimulationPath,
   coordinatesForStartLocation,
+  indexForRouteProgress,
   listSimulatorStartLocations,
   moveAlongSimulationPath,
 } from '../src/simulator/simulator';
 import { createNavigationLocationProvider } from '../src/location/navigationLocationResolver';
+import {
+  projectCampusMapFeatureCollection,
+  toCampusMapViewportPoint,
+} from '../src/maps/campusMapProjection';
+import type { GeoJsonFeatureCollection } from '../src/maps/campusMapProjection';
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
 async function runSimulatorTests() {
+  const geoJson = JSON.parse(
+    readFileSync('assets/maps/campus-map.geojson', 'utf8')
+  ) as GeoJsonFeatureCollection;
+  const { features: campusMapFeatures, bounds: campusMapBounds } =
+    projectCampusMapFeatureCollection(geoJson);
   const starts = listSimulatorStartLocations();
+  const mappedPathways = campusMapFeatures.filter(
+    feature => feature.category === 'pathway'
+  );
+  const mappedBuildings = campusMapFeatures.filter(
+    feature => feature.category === 'building'
+  );
+  assert(mappedPathways.length === 28, 'All 28 GeoJSON pathways must render.');
+  assert(mappedBuildings.length === 6, 'All GeoJSON building polygons must render.');
+  assert(
+    !campusMapFeatures.some(feature =>
+      feature.id === 'guard-house'
+      || feature.id === 'back-stage'
+      || feature.id === 'kubo-5'
+    ),
+    'Guard House, Backstage center, and non-existent Kubo 5 must be excluded.'
+  );
+
+  const geoJsonGate = campusMapFeatures.find(
+    feature => feature.id === 'campus-gate'
+  );
+  const graphGate = getOutdoorNodePosition('out-0002');
+  assert(
+    geoJsonGate?.geometry.type === 'Point' && graphGate !== null,
+    'Campus Gate must exist in the GeoJSON and graph.'
+  );
+  const geoJsonGateUtm = geoJsonGate.geometry.coordinates;
+  const graphGateUtm = wgs84ToOutdoorMapCoordinate([
+    graphGate.longitude,
+    graphGate.latitude,
+  ]);
+  assert(
+    Math.hypot(
+      geoJsonGateUtm[0] - graphGateUtm[0],
+      geoJsonGateUtm[1] - graphGateUtm[1]
+    ) < 0.1,
+    'GeoJSON and graph coordinates must project to the same UTM space.'
+  );
+  const northWest = toCampusMapViewportPoint([
+    campusMapBounds.minX,
+    campusMapBounds.maxY,
+  ], campusMapBounds);
+  const southEast = toCampusMapViewportPoint([
+    campusMapBounds.maxX,
+    campusMapBounds.minY,
+  ], campusMapBounds);
+  assert(
+    northWest[0] < southEast[0] && northWest[1] < southEast[1],
+    'Map viewport coordinates must flip northing into screen-down Y.'
+  );
+
   const gate = starts.find(location => location.id === 'campus-gate');
   const buildingEntrance = starts.find(
     location => location.id === 'entrance-building-1-b'
@@ -44,6 +110,10 @@ async function runSimulatorTests() {
   );
   const route = calculateOutdoorRoute(gatePosition, 'entrance-building-1-b');
   assert(
+    route.destinationFeatureId === 'entrance-building-1-b',
+    'The route must retain its mapped GeoJSON destination feature.'
+  );
+  assert(
     Number.isFinite(route.distanceMeters) && route.distanceMeters > 0,
     'Campus Gate to Building 1 must produce a valid route.'
   );
@@ -56,6 +126,11 @@ async function runSimulatorTests() {
   assert(
     moveAlongSimulationPath(path, next.index, -1)?.index === 0,
     'The simulator must move backward to the previous route position.'
+  );
+  assert(
+    indexForRouteProgress(0, path.length) === 0
+      && indexForRouteProgress(1, path.length) === path.length - 1,
+    'Route progress must map its endpoints to real graph positions.'
   );
   assert(
     calculateOutdoorRoute(next.coordinates, 'entrance-building-1-b')

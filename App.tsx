@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -42,9 +42,12 @@ import {
   buildSimulationPath,
   coordinatesForStartLocation,
   listSimulatorStartLocations,
+  indexForRouteProgress,
   moveAlongSimulationPath,
 } from './src/simulator/simulator';
 import type { SimulatorStartLocation } from './src/simulator/simulator';
+import CampusMapView from './src/components/CampusMapView';
+import RouteProgressSlider from './src/components/RouteProgressSlider';
 
 type Destination =
   | { type: 'indoor'; data: Facility }
@@ -408,31 +411,27 @@ function AppContent() {
     }
   };
 
-  const moveSimulator = async (direction: -1 | 1) => {
+  const moveSimulatorToIndex = useCallback(async (index: number) => {
     if (
       !simulatorEnabled
       || !selected
       || simulationPath.length === 0
-      || !simulatedPosition
+      || index < 0
+      || index >= simulationPath.length
     ) {
       return;
     }
 
-    const next = moveAlongSimulationPath(
-      simulationPath,
-      simulationPathIndex,
-      direction
-    );
-    if (!next) return;
+    const nextPosition = simulationPath[index];
 
-    setSimulatedPosition(next.coordinates);
-    setSimulationPathIndex(next.index);
+    setSimulatedPosition(nextPosition);
+    setSimulationPathIndex(index);
     setRouteLoading(true);
     setRouteError(null);
 
     try {
       setOutdoorRoute(
-        calculateBestOutdoorRoute(next.coordinates, selected)
+        calculateBestOutdoorRoute(nextPosition, selected)
       );
     } catch (error) {
       setOutdoorRoute(null);
@@ -444,7 +443,29 @@ function AppContent() {
     } finally {
       setRouteLoading(false);
     }
+  }, [simulatorEnabled, selected, simulationPath]);
+
+  const moveSimulator = (direction: -1 | 1) => {
+    const next = moveAlongSimulationPath(
+      simulationPath,
+      simulationPathIndex,
+      direction
+    );
+    if (next) void moveSimulatorToIndex(next.index);
   };
+
+  const previewSimulatorProgress = useCallback((progress: number) => {
+    if (!simulatorEnabled || simulationPath.length === 0) return;
+
+    const index = indexForRouteProgress(progress, simulationPath.length);
+    setSimulatedPosition(simulationPath[index]);
+    setSimulationPathIndex(index);
+  }, [simulatorEnabled, simulationPath]);
+
+  const commitSimulatorProgress = useCallback((progress: number) => {
+    const index = indexForRouteProgress(progress, simulationPath.length);
+    void moveSimulatorToIndex(index);
+  }, [moveSimulatorToIndex, simulationPath.length]);
 
   const destinationName = () => {
     if (!selected) return '';
@@ -618,6 +639,13 @@ function AppContent() {
                         />
                       </View>
                     )}
+
+                    <CampusMapView
+                      route={null}
+                      currentPosition={simulatedPosition}
+                      destinationName={undefined}
+                      locationSource="simulator"
+                    />
 
                     <Button
                       label="Reset simulated position"
@@ -888,6 +916,19 @@ function AppContent() {
           />
 
           <ScrollView contentContainerStyle={styles.content}>
+            {DEVELOPMENT_SIMULATOR_AVAILABLE && (
+              <CampusMapView
+                route={outdoorRoute}
+                currentPosition={
+                  routeLocationSource === 'simulator'
+                    ? simulatedPosition
+                    : gpsLocation
+                }
+                destinationName={destinationName()}
+                locationSource={routeLocationSource}
+              />
+            )}
+
             <View style={styles.infoCard}>
               <Text style={styles.mapTitle}>
                 Outdoor route calculated
@@ -989,11 +1030,22 @@ function AppContent() {
                     />
                   </>
                 )}
+                <Text style={styles.infoLabel}>Move along calculated route</Text>
+                <RouteProgressSlider
+                  value={
+                    simulationPath.length > 1
+                      ? simulationPathIndex / (simulationPath.length - 1)
+                      : 0
+                  }
+                  disabled={routeLoading || simulationPath.length < 2}
+                  onValueChange={previewSimulatorProgress}
+                  onSlidingComplete={commitSimulatorProgress}
+                />
                 <View style={styles.simulatorMovementRow}>
                   <View style={styles.simulatorMovementButton}>
                     <Button
                       label="Previous graph node"
-                      onPress={() => void moveSimulator(-1)}
+                      onPress={() => moveSimulator(-1)}
                       secondary
                       disabled={
                         routeLoading || simulationPathIndex <= 0
@@ -1003,7 +1055,7 @@ function AppContent() {
                   <View style={styles.simulatorMovementButton}>
                     <Button
                       label="Next graph node"
-                      onPress={() => void moveSimulator(1)}
+                      onPress={() => moveSimulator(1)}
                       disabled={
                         routeLoading
                         || simulationPathIndex >= simulationPath.length - 1

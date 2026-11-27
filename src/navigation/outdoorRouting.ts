@@ -1,6 +1,8 @@
 import graphJson from '../../assets/maps/outdoor-graph.json';
 
-type XY = [number, number];
+export type OutdoorMapCoordinate = [number, number];
+
+type XY = OutdoorMapCoordinate;
 
 type GraphNode = {
   id: string;
@@ -48,6 +50,7 @@ export type GPSPosition = {
 };
 
 export type OutdoorRoute = {
+  destinationFeatureId: string;
   destinationName: string;
   distanceMeters: number;
   startSnapDistanceMeters: number;
@@ -484,6 +487,7 @@ export function calculateOutdoorRoute(
   }
 
   return {
+    destinationFeatureId: destination.featureId,
     destinationName: destination.name,
     distanceMeters: gScore.get(goal.id) ?? 0,
     startSnapDistanceMeters: nearest.distanceMeters,
@@ -491,6 +495,25 @@ export function calculateOutdoorRoute(
     edgeIds: routeEdgeIds,
     coordinates: routeCoordinates,
   };
+}
+
+export function wgs84ToOutdoorMapCoordinate(
+  coordinate: [number, number]
+): OutdoorMapCoordinate {
+  const [longitude, latitude] = coordinate;
+
+  if (
+    !Number.isFinite(latitude)
+    || !Number.isFinite(longitude)
+    || latitude < -90
+    || latitude > 90
+    || longitude < -180
+    || longitude > 180
+  ) {
+    throw new Error('The WGS84 coordinate is invalid.');
+  }
+
+  return toUTM51(latitude, longitude);
 }
 
 /**

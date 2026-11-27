@@ -85,3 +85,13 @@ export function moveAlongSimulationPath(
     index,
   };
 }
+
+export function indexForRouteProgress(
+  progress: number,
+  pathLength: number
+): number {
+  if (pathLength <= 1 || !Number.isFinite(progress)) return 0;
+
+  const clampedProgress = Math.max(0, Math.min(1, progress));
+  return Math.round(clampedProgress * (pathLength - 1));
+}
