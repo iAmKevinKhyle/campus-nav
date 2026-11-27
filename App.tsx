@@ -477,34 +477,6 @@ function AppContent() {
             </Text>
           </View>
 
-          <View style={{ marginVertical: 16, paddingHorizontal: 20 }}>
-            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 8 }}>
-              GPS Location Test
-            </Text>
-
-            <Button
-              label={gpsLoading ? 'Getting Location...' : 'Test My GPS'}
-              onPress={testGPS}
-              disabled={gpsLoading}
-            />
-            {gpsLocation && (
-              <View style={{ marginTop: 12 }}>
-                <Text>Latitude: {gpsLocation.latitude}</Text>
-                <Text>Longitude: {gpsLocation.longitude}</Text>
-                <Text>
-                  Accuracy: {gpsLocation.accuracy !== null
-                    ? `${gpsLocation.accuracy.toFixed(1)} meters`
-                    : 'Unavailable'}
-                </Text>
-              </View>
-            )}
-            {gpsError && (
-              <Text style={{ color: 'red', marginTop: 12 }}>
-                {gpsError}
-              </Text>
-            )}
-          </View>
-
           <ScrollView contentContainerStyle={styles.content}>
             {DEVELOPMENT_SIMULATOR_AVAILABLE && (
               <View style={styles.devCard}>
