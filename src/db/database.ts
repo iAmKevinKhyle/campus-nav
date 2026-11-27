@@ -5,6 +5,7 @@ import {
   sampleCampusPlaces,
 } from '../data/seed';
 import {
+  BuildingFloor,
   Facility,
   CampusPlace,
 } from '../types/campus';
@@ -295,4 +296,23 @@ export async function listCampusPlaces(): Promise<CampusPlace[]> {
   );
 
   return rows;
+}
+
+export async function listBuildingFloors(
+  buildingId: string
+): Promise<BuildingFloor[]> {
+  const db = await getDb();
+
+  return db.getAllAsync<BuildingFloor>(
+    `SELECT
+      id,
+      building_id AS buildingId,
+      floor_number AS floorNumber,
+      floor_label AS floorLabel,
+      floor_plan_asset AS floorPlanAsset
+    FROM floors
+    WHERE building_id = ?
+    ORDER BY floor_number`,
+    buildingId
+  );
 }

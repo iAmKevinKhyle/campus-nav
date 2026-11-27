@@ -1,0 +1,1 @@
+export const DEVELOPMENT_SIMULATOR_AVAILABLE = __DEV__;

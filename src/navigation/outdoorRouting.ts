@@ -27,6 +27,8 @@ type GraphDestination = {
   snapDistanceMeters: number;
 };
 
+export type MappedOutdoorDestination = GraphDestination;
+
 type CampusGraph = {
   metadata: {
     coordinateSystem: string;
@@ -494,6 +496,20 @@ export function calculateOutdoorRoute(
 /**
  * Available graph destinations, useful for validation and selection.
  */
-export function listMappedOutdoorDestinations() {
+export function listMappedOutdoorDestinations(): MappedOutdoorDestination[] {
   return graph.destinations;
+}
+
+export function getOutdoorNodePosition(
+  nodeId: string
+): GPSPosition | null {
+  const node = nodesById.get(nodeId);
+
+  if (!node) return null;
+
+  return {
+    latitude: node.latitude,
+    longitude: node.longitude,
+    accuracy: 5,
+  };
 }

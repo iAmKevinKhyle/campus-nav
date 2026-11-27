@@ -19,6 +19,14 @@ export type CampusPlace = {
   destinationNodeId: string;
 };
 
+export type BuildingFloor = {
+  id: string;
+  buildingId: string;
+  floorNumber: number;
+  floorLabel: string;
+  floorPlanAsset: string | null;
+};
+
 export type OutdoorNode = {
   id: string;
   label: string;

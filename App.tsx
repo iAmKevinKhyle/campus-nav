@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -17,19 +18,33 @@ import {
 
 import {
   initializeDatabase,
+  listBuildingFloors,
   listFacilities,
   listCampusPlaces,
 } from './src/db/database';
 
-import {
+import type {
+  BuildingFloor,
   Facility,
   CampusPlace,
 } from './src/types/campus';
-import { getCurrentCoordinates, CurrentCoordinates } from './src/location/location';
+import { getCurrentCoordinates } from './src/location/location';
+import type { CurrentCoordinates } from './src/location/location';
+import { getNavigationCoordinates } from './src/location/navigationLocationProvider';
+import type { NavigationLocationSource } from './src/location/navigationLocationResolver';
 import {
   calculateOutdoorRoute,
-  OutdoorRoute,
+  listMappedOutdoorDestinations,
 } from './src/navigation/outdoorRouting';
+import type { OutdoorRoute } from './src/navigation/outdoorRouting';
+import { DEVELOPMENT_SIMULATOR_AVAILABLE } from './src/config/development';
+import {
+  buildSimulationPath,
+  coordinatesForStartLocation,
+  listSimulatorStartLocations,
+  moveAlongSimulationPath,
+} from './src/simulator/simulator';
+import type { SimulatorStartLocation } from './src/simulator/simulator';
 
 type Destination =
   | { type: 'indoor'; data: Facility }
@@ -54,6 +69,97 @@ const COLORS = {
   green: '#15803D',
 };
 
+const SIMULATOR_START_LOCATIONS = DEVELOPMENT_SIMULATOR_AVAILABLE
+  ? listSimulatorStartLocations()
+  : [];
+const DEFAULT_SIMULATOR_START = SIMULATOR_START_LOCATIONS[0] ?? null;
+const MAPPED_DESTINATION_IDS = new Set(
+  listMappedOutdoorDestinations().map(destination => destination.featureId)
+);
+
+const OUTDOOR_CANDIDATES: Record<string, string[]> = {
+  'campus-gate': ['campus-gate'],
+  'cvsu-silang-circle': ['cvsu-circle'],
+  'building-1': [
+    'entrance-building-1-a',
+    'entrance-building-1-b',
+    'entrance-building-1-c',
+  ],
+  'building-2': [
+    'entrance-building-2-a',
+    'entrance-building-2-b',
+    'entrance-building-2-c',
+  ],
+  'building-3': [
+    'entrance-building-3-a',
+    'entrance-building-3-b',
+    'entrance-building-3-c',
+  ],
+  canteen: ['entrance-canteen-open'],
+  hostel: ['entrance-hostel'],
+  gymnasium: [
+    'entrance-gym-a',
+    'entrance-gym-b',
+    'entrance-gym-c',
+  ],
+  stage: ['stage'],
+  backstage: [
+    'entrance-backstage-a',
+    'entrance-backstage-b',
+  ],
+  'kubo-1': ['kubo-1'],
+  'kubo-2': ['kubo-2'],
+  'kubo-3': ['kubo-3'],
+  'kubo-4': ['kubo-4'],
+};
+
+const BUILDING_CANDIDATES: Record<string, string[]> = {
+  'building-1': OUTDOOR_CANDIDATES['building-1'],
+  'building-2': OUTDOOR_CANDIDATES['building-2'],
+  'building-3': OUTDOOR_CANDIDATES['building-3'],
+  hostel: OUTDOOR_CANDIDATES.hostel,
+  gymnasium: OUTDOOR_CANDIDATES.gymnasium,
+};
+
+function calculateBestOutdoorRoute(
+  location: CurrentCoordinates,
+  destination: Destination
+): OutdoorRoute {
+  const candidateIds = (
+    destination.type === 'indoor'
+      ? BUILDING_CANDIDATES[destination.data.buildingId]
+      : OUTDOOR_CANDIDATES[destination.data.id]
+  )?.filter(id => MAPPED_DESTINATION_IDS.has(id));
+
+  if (!candidateIds?.length) {
+    throw new Error(
+      'This destination does not have a verified outdoor route yet.'
+    );
+  }
+
+  const routes: OutdoorRoute[] = [];
+  let lastRouteError: Error | null = null;
+
+  for (const id of candidateIds) {
+    try {
+      routes.push(calculateOutdoorRoute(location, id));
+    } catch (error) {
+      lastRouteError = error instanceof Error
+        ? error
+        : new Error('Unable to calculate this route.');
+    }
+  }
+
+  if (routes.length === 0) {
+    throw new Error(
+      lastRouteError?.message ?? 'No valid route exists to this destination.'
+    );
+  }
+
+  routes.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return routes[0];
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -75,6 +181,24 @@ function AppContent() {
   const [outdoorRoute, setOutdoorRoute] = useState<OutdoorRoute | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [simulatorEnabled, setSimulatorEnabled] = useState(false);
+  const [selectedSimulatorStart, setSelectedSimulatorStart] =
+    useState<SimulatorStartLocation | null>(DEFAULT_SIMULATOR_START);
+  const [simulatedPosition, setSimulatedPosition] =
+    useState<CurrentCoordinates | null>(
+      DEFAULT_SIMULATOR_START
+        ? coordinatesForStartLocation(DEFAULT_SIMULATOR_START)
+        : null
+    );
+  const [routeLocationSource, setRouteLocationSource] =
+    useState<NavigationLocationSource | null>(null);
+  const [simulationPath, setSimulationPath] =
+    useState<CurrentCoordinates[]>([]);
+  const [simulationPathIndex, setSimulationPathIndex] = useState(0);
+  const [availableFloors, setAvailableFloors] = useState<BuildingFloor[]>([]);
+  const [selectedFloor, setSelectedFloor] = useState<BuildingFloor | null>(null);
+  const [floorLoading, setFloorLoading] = useState(false);
+  const [floorError, setFloorError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -95,6 +219,46 @@ function AppContent() {
 
     loadData();
   }, []);
+
+  const floorBuildingId = selected?.type === 'indoor'
+    ? selected.data.buildingId
+    : null;
+  const destinationFloorNumber = selected?.type === 'indoor'
+    ? selected.data.floorNumber
+    : null;
+
+  useEffect(() => {
+    if (screen !== 'floor' || !floorBuildingId) return;
+
+    let cancelled = false;
+
+    listBuildingFloors(floorBuildingId)
+      .then(floors => {
+        if (cancelled) return;
+
+        setAvailableFloors(floors);
+        setSelectedFloor(
+          floors.find(floor => floor.floorNumber === destinationFloorNumber)
+          ?? floors[0]
+          ?? null
+        );
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setFloorError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load the building floors.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setFloorLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [screen, floorBuildingId, destinationFloorNumber]);
 
   const destinations = useMemo<Destination[]>(() => {
     const indoor: Destination[] = facilities.map(data => ({
@@ -160,7 +324,52 @@ function AppContent() {
     setSelected(item);
     setOutdoorRoute(null);
     setRouteError(null);
+    setRouteLocationSource(null);
+    setSimulationPath([]);
+    setSimulationPathIndex(0);
     setScreen('details');
+  };
+
+  const clearCalculatedRoute = () => {
+    setOutdoorRoute(null);
+    setRouteLocationSource(null);
+    setSimulationPath([]);
+    setSimulationPathIndex(0);
+    setRouteError(null);
+  };
+
+  const changeSimulatorMode = (enabled: boolean) => {
+    if (!DEVELOPMENT_SIMULATOR_AVAILABLE) return;
+
+    setSimulatorEnabled(enabled);
+    clearCalculatedRoute();
+
+    if (screen !== 'home' && screen !== 'details') {
+      setScreen(selected ? 'details' : 'home');
+    }
+  };
+
+  const selectSimulatorStart = (location: SimulatorStartLocation) => {
+    setSelectedSimulatorStart(location);
+    setSimulatedPosition(coordinatesForStartLocation(location));
+    clearCalculatedRoute();
+
+    if (screen !== 'home' && screen !== 'details') {
+      setScreen(selected ? 'details' : 'home');
+    }
+  };
+
+  const resetSimulatorPosition = () => {
+    if (!selectedSimulatorStart) return;
+
+    setSimulatedPosition(
+      coordinatesForStartLocation(selectedSimulatorStart)
+    );
+    clearCalculatedRoute();
+
+    if (screen !== 'home' && screen !== 'details') {
+      setScreen(selected ? 'details' : 'home');
+    }
   };
 
   const startNavigation = async () => {
@@ -169,104 +378,68 @@ function AppContent() {
     setRouteLoading(true);
     setRouteError(null);
     setOutdoorRoute(null);
+    setSimulationPath([]);
+    setSimulationPathIndex(0);
 
     try {
-      // Get a fresh GPS position for this navigation request.
-      const location = await getCurrentCoordinates();
-      setGpsLocation(location);
+      const { coordinates, source } = await getNavigationCoordinates(
+        simulatorEnabled,
+        simulatedPosition
+      );
+      if (source === 'gps') setGpsLocation(coordinates);
 
-      // Candidate outdoor entrances for each destination.
-      const outdoorCandidates: Record<string, string[]> = {
-        'campus-gate': ['campus-gate'],
-        'cvsu-silang-circle': ['cvsu-circle'],
-
-        'building-1': [
-          'entrance-building-1-a',
-          'entrance-building-1-b',
-          'entrance-building-1-c',
-        ],
-
-        'building-2': [
-          'entrance-building-2-a',
-          'entrance-building-2-b',
-          'entrance-building-2-c',
-        ],
-
-        'building-3': [
-          'entrance-building-3-a',
-          'entrance-building-3-b',
-          'entrance-building-3-c',
-        ],
-
-        'canteen': ['entrance-canteen-open'],
-        'hostel': ['entrance-hostel'],
-
-        'gymnasium': [
-          'entrance-gym-a',
-          'entrance-gym-b',
-          'entrance-gym-c',
-        ],
-
-        'stage': ['stage'],
-
-        'backstage': [
-          'entrance-backstage-a',
-          'entrance-backstage-b',
-        ],
-
-        'kubo-1': ['kubo-1'],
-        'kubo-2': ['kubo-2'],
-        'kubo-3': ['kubo-3'],
-        'kubo-4': ['kubo-4'],
-      };
-
-      // Indoor destinations use their building's outdoor entrances.
-      const buildingCandidates: Record<string, string[]> = {
-        'building-1': [
-          'entrance-building-1-a',
-          'entrance-building-1-b',
-          'entrance-building-1-c',
-        ],
-        'building-2': [
-          'entrance-building-2-a',
-          'entrance-building-2-b',
-          'entrance-building-2-c',
-        ],
-        'building-3': [
-          'entrance-building-3-a',
-          'entrance-building-3-b',
-          'entrance-building-3-c',
-        ],
-      };
-
-      const candidateIds = selected.type === 'indoor'
-        ? buildingCandidates[selected.data.buildingId]
-        : outdoorCandidates[selected.data.id];
-
-      if (!candidateIds || candidateIds.length === 0) {
-        throw new Error(
-          'This destination does not have a verified outdoor route yet.'
-        );
+      const route = calculateBestOutdoorRoute(coordinates, selected);
+      setOutdoorRoute(route);
+      setRouteLocationSource(source);
+      if (source === 'simulator') {
+        setSimulationPath(buildSimulationPath(coordinates, route));
+        setSimulationPathIndex(0);
       }
-
-      // Calculate routes to all candidate entrances.
-      const routes = candidateIds.map(id =>
-        calculateOutdoorRoute(location, id)
-      );
-
-      // Select the entrance with the shortest walking route.
-      routes.sort(
-        (a, b) => a.distanceMeters - b.distanceMeters
-      );
-
-      setOutdoorRoute(routes[0]);
       setScreen('outdoor');
-
     } catch (error) {
+      setRouteLocationSource(null);
       setRouteError(
         error instanceof Error
           ? error.message
           : 'Unable to calculate the outdoor route.'
+      );
+    } finally {
+      setRouteLoading(false);
+    }
+  };
+
+  const moveSimulator = async (direction: -1 | 1) => {
+    if (
+      !simulatorEnabled
+      || !selected
+      || simulationPath.length === 0
+      || !simulatedPosition
+    ) {
+      return;
+    }
+
+    const next = moveAlongSimulationPath(
+      simulationPath,
+      simulationPathIndex,
+      direction
+    );
+    if (!next) return;
+
+    setSimulatedPosition(next.coordinates);
+    setSimulationPathIndex(next.index);
+    setRouteLoading(true);
+    setRouteError(null);
+
+    try {
+      setOutdoorRoute(
+        calculateBestOutdoorRoute(next.coordinates, selected)
+      );
+    } catch (error) {
+      setOutdoorRoute(null);
+      setRouteError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to update the remaining outdoor route.'
       );
     } finally {
       setRouteLoading(false);
@@ -287,10 +460,20 @@ function AppContent() {
     } else if (screen === 'floor') {
       setScreen('outdoor');
     } else if (screen === 'indoor') {
+      setFloorLoading(true);
+      setFloorError(null);
       setScreen('floor');
     } else {
       setScreen('home');
     }
+  };
+
+  const openFloorSelection = () => {
+    setAvailableFloors([]);
+    setSelectedFloor(null);
+    setFloorLoading(true);
+    setFloorError(null);
+    setScreen('floor');
   };
 
   if (!ready) {
@@ -303,53 +486,6 @@ function AppContent() {
       </SafeAreaView>
     );
   }
-
-  const Header = ({
-    title,
-    back = true,
-  }: {
-    title: string;
-    back?: boolean;
-  }) => (
-    <View style={styles.header}>
-      {back && (
-        <TouchableOpacity onPress={goBack}>
-          <Text style={styles.back}>‹ Back</Text>
-        </TouchableOpacity>
-      )}
-      <Text style={styles.headerTitle}>{title}</Text>
-    </View>
-  );
-
-  const Button = ({
-    label,
-    onPress,
-    secondary = false,
-    disabled = false
-  }: {
-    label: string;
-    onPress: () => void;
-    secondary?: boolean;
-    disabled?: boolean;
-  }) => (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[
-        styles.button,
-        secondary && styles.secondaryButton,
-      ]}
-      disabled={disabled}
-    >
-      <Text
-        style={[
-          styles.buttonText,
-          secondary && styles.secondaryButtonText,
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -397,6 +533,108 @@ function AppContent() {
           </View>
 
           <ScrollView contentContainerStyle={styles.content}>
+            {DEVELOPMENT_SIMULATOR_AVAILABLE && (
+              <View style={styles.devCard}>
+                <Text style={styles.mapTitle}>Development Tools</Text>
+
+                <View style={styles.simulatorToggleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.resultName}>
+                      Development Simulator Mode
+                    </Text>
+                    <Text
+                      style={[
+                        styles.simulatorStatus,
+                        simulatorEnabled
+                          ? styles.simulatorOn
+                          : styles.simulatorOff,
+                      ]}
+                    >
+                      {simulatorEnabled ? 'SIMULATOR ON' : 'REAL GPS MODE'}
+                    </Text>
+                  </View>
+                  <Switch
+                    accessibilityLabel="Development Simulator Mode"
+                    value={simulatorEnabled}
+                    onValueChange={changeSimulatorMode}
+                  />
+                </View>
+
+                {simulatorEnabled && (
+                  <>
+                    <Text style={styles.simulatorWarning}>
+                      Development only: navigation uses simulated coordinates,
+                      not device GPS.
+                    </Text>
+
+                    <Text style={styles.infoLabel}>
+                      Select a mapped starting location
+                    </Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.simulatorChoices}
+                    >
+                      {SIMULATOR_START_LOCATIONS.map(location => (
+                        <TouchableOpacity
+                          key={location.id}
+                          onPress={() => selectSimulatorStart(location)}
+                          style={[
+                            styles.simulatorChoice,
+                            selectedSimulatorStart?.id === location.id
+                              && styles.simulatorChoiceSelected,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.simulatorChoiceText,
+                              selectedSimulatorStart?.id === location.id
+                                && styles.simulatorChoiceTextSelected,
+                            ]}
+                          >
+                            {location.name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
+                    {selectedSimulatorStart && simulatedPosition && (
+                      <View style={styles.simulatorPosition}>
+                        <Info
+                          label="Selected starting location"
+                          value={selectedSimulatorStart.name}
+                        />
+                        <Info
+                          label="Simulated latitude"
+                          value={simulatedPosition.latitude.toFixed(7)}
+                        />
+                        <Info
+                          label="Simulated longitude"
+                          value={simulatedPosition.longitude.toFixed(7)}
+                        />
+                        <Info
+                          label="Simulated accuracy"
+                          value={`${simulatedPosition.accuracy?.toFixed(1) ?? '5.0'} meters`}
+                        />
+                      </View>
+                    )}
+
+                    <Button
+                      label="Reset simulated position"
+                      onPress={resetSimulatorPosition}
+                      secondary
+                      disabled={!selectedSimulatorStart}
+                    />
+                    <Button
+                      label="Return to real GPS mode"
+                      onPress={() => changeSimulatorMode(false)}
+                      secondary
+                    />
+                  </>
+                )}
+              </View>
+            )}
+
             <View style={styles.mapCard}>
               <Text style={styles.mapTitle}>
                 CvSU Silang Campus
@@ -563,7 +801,12 @@ function AppContent() {
 
       {screen === 'details' && selected && (
         <>
-          <Header title="Destination details" />
+          <Header
+            title="Destination details"
+            onBack={goBack}
+            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
+            onReturnToGps={() => changeSimulatorMode(false)}
+          />
 
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.detailIcon}>
@@ -637,7 +880,12 @@ function AppContent() {
 
       {screen === 'outdoor' && selected && (
         <>
-          <Header title="Outdoor route" />
+          <Header
+            title="Outdoor route"
+            onBack={goBack}
+            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
+            onReturnToGps={() => changeSimulatorMode(false)}
+          />
 
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.infoCard}>
@@ -647,6 +895,14 @@ function AppContent() {
 
               {outdoorRoute ? (
                 <>
+                  <Info
+                    label="Starting location source"
+                    value={
+                      routeLocationSource === 'simulator'
+                        ? 'SIMULATED LOCATION'
+                        : 'REAL GPS'
+                    }
+                  />
                   <Info
                     label="Route destination"
                     value={outdoorRoute.destinationName}
@@ -658,7 +914,11 @@ function AppContent() {
                   />
 
                   <Info
-                    label="GPS to pathway"
+                    label={
+                      routeLocationSource === 'simulator'
+                        ? 'Simulated position to pathway'
+                        : 'GPS to pathway'
+                    }
                     value={`${outdoorRoute.startSnapDistanceMeters.toFixed(2)} meters`}
                   />
 
@@ -679,15 +939,91 @@ function AppContent() {
               )}
             </View>
 
+            {routeError && (
+              <Text style={styles.errorText}>{routeError}</Text>
+            )}
+
             <Text style={styles.destinationTitle}>
               Walk to {destinationName()}
             </Text>
 
             <Text style={styles.body}>
-              The route was calculated using your current GPS position
-              and the campus's locally stored pedestrian network.
+              The route was calculated using {
+                routeLocationSource === 'simulator'
+                  ? 'the clearly labeled simulated position'
+                  : 'your current GPS position'
+                } and the campus&apos;s locally stored pedestrian network.
               Follow the mapped walkways toward the destination.
             </Text>
+
+            {routeLocationSource === 'simulator' && simulatorEnabled && (
+              <View style={styles.devCard}>
+                <Text style={styles.simulatorStatus}>
+                  SIMULATOR ON · NOT REAL GPS
+                </Text>
+                {simulatedPosition && (
+                  <>
+                    <Info
+                      label="Selected starting location"
+                      value={selectedSimulatorStart?.name ?? 'Unknown'}
+                    />
+                    <Info
+                      label="Simulated latitude"
+                      value={simulatedPosition.latitude.toFixed(7)}
+                    />
+                    <Info
+                      label="Simulated longitude"
+                      value={simulatedPosition.longitude.toFixed(7)}
+                    />
+                    <Info
+                      label="Simulated accuracy"
+                      value={`${simulatedPosition.accuracy?.toFixed(1) ?? '5.0'} meters`}
+                    />
+                    <Info
+                      label="Remaining route distance"
+                      value={
+                        outdoorRoute
+                          ? `${outdoorRoute.distanceMeters.toFixed(1)} meters`
+                          : 'Unavailable'
+                      }
+                    />
+                  </>
+                )}
+                <View style={styles.simulatorMovementRow}>
+                  <View style={styles.simulatorMovementButton}>
+                    <Button
+                      label="Previous graph node"
+                      onPress={() => void moveSimulator(-1)}
+                      secondary
+                      disabled={
+                        routeLoading || simulationPathIndex <= 0
+                      }
+                    />
+                  </View>
+                  <View style={styles.simulatorMovementButton}>
+                    <Button
+                      label="Next graph node"
+                      onPress={() => void moveSimulator(1)}
+                      disabled={
+                        routeLoading
+                        || simulationPathIndex >= simulationPath.length - 1
+                      }
+                    />
+                  </View>
+                </View>
+                <Button
+                  label="Reset simulated position"
+                  onPress={resetSimulatorPosition}
+                  secondary
+                  disabled={routeLoading}
+                />
+                <Button
+                  label="Return to real GPS mode"
+                  onPress={() => changeSimulatorMode(false)}
+                  secondary
+                />
+              </View>
+            )}
 
             {selected.type === 'indoor' ? (
               <>
@@ -704,7 +1040,7 @@ function AppContent() {
 
                 <Button
                   label="I've reached the building"
-                  onPress={() => setScreen('floor')}
+                  onPress={openFloorSelection}
                 />
               </>
             ) : (
@@ -732,97 +1068,102 @@ function AppContent() {
 
       {screen === 'floor' && selected?.type === 'indoor' && (
         <>
-          <Header title="Floor confirmation" />
+          <Header
+            title="Floor selection"
+            onBack={goBack}
+            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
+            onReturnToGps={() => changeSimulatorMode(false)}
+          />
 
-          <View style={styles.content}>
-            <View style={styles.floorIcon}>
-              <Text style={styles.floorIconText}>⇧</Text>
-            </View>
-
+          <ScrollView contentContainerStyle={styles.content}>
             <Text style={styles.destinationTitle}>
-              Go to {selected.data.floorLabel}
+              {selected.data.buildingName}
             </Text>
-
             <Text style={styles.body}>
-              Take the stairs or elevator to the destination
-              floor in {selected.data.buildingName}.
+              Choose a surveyed floor, then confirm it manually. Indoor
+              positioning is not available.
             </Text>
 
-            <View style={styles.infoCard}>
-              <Text style={styles.infoLabel}>
-                Confirm your current floor
-              </Text>
-              <Text style={styles.floorBig}>
-                {selected.data.floorLabel}
-              </Text>
+            {floorLoading && (
+              <ActivityIndicator size="small" color={COLORS.blue} />
+            )}
+            {floorError && (
+              <Text style={styles.errorText}>{floorError}</Text>
+            )}
+            {!floorLoading && !floorError && availableFloors.length === 0 && (
               <Text style={styles.body}>
-                Are you now on this floor?
+                No floor records are available for this building yet.
               </Text>
-            </View>
+            )}
+
+            {availableFloors.map(floor => (
+              <Button
+                key={floor.id}
+                label={`${floor.floorLabel}${floor.floorNumber === selected.data.floorNumber ? ' · destination floor' : ''}`}
+                onPress={() => setSelectedFloor(floor)}
+                secondary={selectedFloor?.id !== floor.id}
+              />
+            ))}
+
+            {selectedFloor && (
+              <View style={styles.infoCard}>
+                <Info label="Selected floor" value={selectedFloor.floorLabel} />
+                <Info
+                  label="Confirmation"
+                  value="Manual only — no indoor GPS"
+                />
+              </View>
+            )}
 
             <Button
-              label={`Yes, I'm on ${selected.data.floorLabel}`}
+              label="Confirm floor and continue"
               onPress={() => setScreen('indoor')}
+              disabled={!selectedFloor}
             />
-
-            <Button
-              label="Not yet — stay on this step"
-              secondary
-              onPress={() => { }}
-            />
-          </View>
+          </ScrollView>
         </>
       )}
 
       {screen === 'indoor' && selected?.type === 'indoor' && (
         <>
-          <Header title="Indoor route" />
+          <Header
+            title="Indoor route"
+            onBack={goBack}
+            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
+            onReturnToGps={() => changeSimulatorMode(false)}
+          />
 
           <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.floorPlan}>
-              <Text style={styles.mapTitle}>
-                {selected.data.buildingName} · {selected.data.floorLabel}
-              </Text>
-
-              <View style={styles.corridor}>
-                <Text style={styles.corridorText}>CORRIDOR</Text>
-              </View>
-
-              <View style={styles.roomRow}>
-                <View style={styles.room}>
-                  <Text style={styles.roomText}>Room</Text>
-                </View>
-
-                <View style={[styles.room, styles.targetRoom]}>
-                  <Text
-                    style={[
-                      styles.roomText,
-                      { color: COLORS.blue },
-                    ]}
-                  >
-                    {selected.data.roomLabel}
-                  </Text>
-                </View>
-
-                <View style={styles.room}>
-                  <Text style={styles.roomText}>Room</Text>
-                </View>
-              </View>
-
-              <View style={styles.routeLine}>
-                <Text style={styles.routeLineText}>
-                  STAIRS ──────── ➜ DESTINATION
-                </Text>
-              </View>
-            </View>
-
             <Text style={styles.destinationTitle}>
-              Follow the indoor route
+              Indoor navigation data unavailable
             </Text>
 
             <Text style={styles.body}>
-              The actual floor plan and calculated corridor route
-              will be added after indoor mapping is completed.
+              {selected.data.buildingName} · {selectedFloor?.floorLabel ?? selected.data.floorLabel}
+            </Text>
+
+            <View style={styles.infoCard}>
+              <Info
+                label="Floor plan"
+                value={
+                  selectedFloor?.floorPlanAsset
+                    ? 'A floor plan asset is listed, but no indoor map is loaded in this app.'
+                    : 'Not surveyed or added yet.'
+                }
+              />
+              <Info
+                label="Indoor routing graph"
+                value="Indoor route nodes and edges are not available."
+              />
+              <Info
+                label="Position source"
+                value="Manual floor confirmation only — no indoor GPS."
+              />
+            </View>
+
+            <Text style={styles.body}>
+              You can continue through the indoor navigation flow for testing,
+              but this screen does not show a fictional floor plan or route.
             </Text>
 
             <Button
@@ -835,7 +1176,13 @@ function AppContent() {
 
       {screen === 'arrived' && selected && (
         <>
-          <Header title="Destination reached" back={false} />
+          <Header
+            title="Destination reached"
+            back={false}
+            onBack={goBack}
+            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
+            onReturnToGps={() => changeSimulatorMode(false)}
+          />
 
           <View
             style={[
@@ -850,7 +1197,7 @@ function AppContent() {
             <Text style={styles.successMark}>✓</Text>
 
             <Text style={styles.destinationTitle}>
-              You've arrived!
+              You&apos;ve arrived!
             </Text>
 
             <Text style={styles.body}>
@@ -871,6 +1218,79 @@ function AppContent() {
         </>
       )}
     </SafeAreaView>
+  );
+}
+
+function Header({
+  title,
+  back = true,
+  onBack,
+  simulatorEnabled,
+  onReturnToGps,
+}: {
+  title: string;
+  back?: boolean;
+  onBack: () => void;
+  simulatorEnabled: boolean;
+  onReturnToGps: () => void;
+}) {
+  return (
+    <View style={styles.header}>
+      {back && (
+        <TouchableOpacity onPress={onBack}>
+          <Text style={styles.back}>‹ Back</Text>
+        </TouchableOpacity>
+      )}
+      <Text style={styles.headerTitle}>{title}</Text>
+      {simulatorEnabled && (
+        <View style={styles.headerSimulatorStatus}>
+          <Text style={[styles.simulatorStatus, styles.simulatorOn]}>
+            SIMULATOR ON · NOT REAL GPS
+          </Text>
+          <TouchableOpacity
+            onPress={onReturnToGps}
+            accessibilityRole="button"
+          >
+            <Text style={styles.headerModeAction}>
+              Return to real GPS mode
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Button({
+  label,
+  onPress,
+  secondary = false,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  secondary?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        styles.button,
+        secondary && styles.secondaryButton,
+        disabled && styles.buttonDisabled,
+      ]}
+      disabled={disabled}
+    >
+      <Text
+        style={[
+          styles.buttonText,
+          secondary && styles.secondaryButtonText,
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
   );
 }
 
@@ -939,6 +1359,78 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 36,
     gap: 16,
+  },
+  devCard: {
+    backgroundColor: '#FFF7ED',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    gap: 12,
+  },
+  simulatorToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  simulatorStatus: {
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  simulatorOn: {
+    color: '#B45309',
+  },
+  simulatorOff: {
+    color: COLORS.green,
+  },
+  simulatorWarning: {
+    color: '#9A3412',
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 19,
+  },
+  simulatorChoices: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  simulatorChoice: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  simulatorChoiceSelected: {
+    borderColor: COLORS.blue,
+    backgroundColor: COLORS.pale,
+  },
+  simulatorChoiceText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  simulatorChoiceTextSelected: {
+    color: COLORS.blue,
+  },
+  simulatorPosition: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  simulatorMovementRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  simulatorMovementButton: {
+    flex: 1,
+  },
+  errorText: {
+    color: '#B91C1C',
+    fontSize: 13,
+    lineHeight: 19,
   },
   mapCard: {
     backgroundColor: '#FFFFFF',
@@ -1090,6 +1582,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 20,
   },
+  headerSimulatorStatus: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerModeAction: {
+    color: COLORS.blue,
+    fontSize: 12,
+    fontWeight: '800',
+  },
   detailIcon: {
     width: 68,
     height: 68,
@@ -1152,6 +1656,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: COLORS.border,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   secondaryButtonText: {
     color: COLORS.text,
