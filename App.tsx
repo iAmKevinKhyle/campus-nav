@@ -18,13 +18,11 @@ import {
 
 import {
   initializeDatabase,
-  listBuildingFloors,
   listFacilities,
   listCampusPlaces,
 } from './src/db/database';
 
 import type {
-  BuildingFloor,
   Facility,
   CampusPlace,
 } from './src/types/campus';
@@ -48,6 +46,8 @@ import {
 import type { SimulatorStartLocation } from './src/simulator/simulator';
 import CampusMapView from './src/components/CampusMapView';
 import RouteProgressSlider from './src/components/RouteProgressSlider';
+import FloorPlanViewer from './src/components/FloorPlanViewer';
+import { getRoomGuidance } from './src/indoor/floorPlanData';
 
 type Destination =
   | { type: 'indoor'; data: Facility }
@@ -58,7 +58,6 @@ type Screen =
   | 'details'
   | 'outdoor'
   | 'floor'
-  | 'indoor'
   | 'arrived';
 
 const COLORS = {
@@ -198,11 +197,6 @@ function AppContent() {
   const [simulationPath, setSimulationPath] =
     useState<CurrentCoordinates[]>([]);
   const [simulationPathIndex, setSimulationPathIndex] = useState(0);
-  const [availableFloors, setAvailableFloors] = useState<BuildingFloor[]>([]);
-  const [selectedFloor, setSelectedFloor] = useState<BuildingFloor | null>(null);
-  const [floorLoading, setFloorLoading] = useState(false);
-  const [floorError, setFloorError] = useState<string | null>(null);
-
   useEffect(() => {
     async function loadData() {
       try {
@@ -222,46 +216,6 @@ function AppContent() {
 
     loadData();
   }, []);
-
-  const floorBuildingId = selected?.type === 'indoor'
-    ? selected.data.buildingId
-    : null;
-  const destinationFloorNumber = selected?.type === 'indoor'
-    ? selected.data.floorNumber
-    : null;
-
-  useEffect(() => {
-    if (screen !== 'floor' || !floorBuildingId) return;
-
-    let cancelled = false;
-
-    listBuildingFloors(floorBuildingId)
-      .then(floors => {
-        if (cancelled) return;
-
-        setAvailableFloors(floors);
-        setSelectedFloor(
-          floors.find(floor => floor.floorNumber === destinationFloorNumber)
-          ?? floors[0]
-          ?? null
-        );
-      })
-      .catch(error => {
-        if (cancelled) return;
-        setFloorError(
-          error instanceof Error
-            ? error.message
-            : 'Unable to load the building floors.'
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setFloorLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [screen, floorBuildingId, destinationFloorNumber]);
 
   const destinations = useMemo<Destination[]>(() => {
     const indoor: Destination[] = facilities.map(data => ({
@@ -470,8 +424,16 @@ function AppContent() {
   const destinationName = () => {
     if (!selected) return '';
 
+    if (selected.type === 'indoor') {
+      return selected.data.name || selected.data.roomLabel;
+    }
+
     return selected.data.name;
   };
+
+  const indoorGuidance = selected?.type === 'indoor'
+    ? getRoomGuidance(selected.data)
+    : null;
 
   const goBack = () => {
     if (screen === 'details') {
@@ -480,20 +442,12 @@ function AppContent() {
       setScreen('details');
     } else if (screen === 'floor') {
       setScreen('outdoor');
-    } else if (screen === 'indoor') {
-      setFloorLoading(true);
-      setFloorError(null);
-      setScreen('floor');
     } else {
       setScreen('home');
     }
   };
 
-  const openFloorSelection = () => {
-    setAvailableFloors([]);
-    setSelectedFloor(null);
-    setFloorLoading(true);
-    setFloorError(null);
+  const openFloorPlanGuidance = () => {
     setScreen('floor');
   };
 
@@ -521,6 +475,34 @@ function AppContent() {
             <Text style={styles.subtitle}>
               Offline campus navigation
             </Text>
+          </View>
+
+          <View style={{ marginVertical: 16, paddingHorizontal: 20 }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 8 }}>
+              GPS Location Test
+            </Text>
+
+            <Button
+              label={gpsLoading ? 'Getting Location...' : 'Test My GPS'}
+              onPress={testGPS}
+              disabled={gpsLoading}
+            />
+            {gpsLocation && (
+              <View style={{ marginTop: 12 }}>
+                <Text>Latitude: {gpsLocation.latitude}</Text>
+                <Text>Longitude: {gpsLocation.longitude}</Text>
+                <Text>
+                  Accuracy: {gpsLocation.accuracy !== null
+                    ? `${gpsLocation.accuracy.toFixed(1)} meters`
+                    : 'Unavailable'}
+                </Text>
+              </View>
+            )}
+            {gpsError && (
+              <Text style={{ color: 'red', marginTop: 12 }}>
+                {gpsError}
+              </Text>
+            )}
           </View>
 
           <ScrollView contentContainerStyle={styles.content}>
@@ -735,7 +717,7 @@ function AppContent() {
 
                     <View style={{ flex: 1 }}>
                       <Text style={styles.resultName}>
-                        {item.data.name}
+                        {item.data.name || item.data.roomLabel}
                       </Text>
                       <Text style={styles.resultMeta}>
                         {item.data.buildingName} · {item.data.floorLabel}
@@ -1061,8 +1043,8 @@ function AppContent() {
                 </View>
 
                 <Button
-                  label="I've reached the building"
-                  onPress={openFloorSelection}
+                  label="I've entered the building"
+                  onPress={openFloorPlanGuidance}
                 />
               </>
             ) : (
@@ -1091,7 +1073,7 @@ function AppContent() {
       {screen === 'floor' && selected?.type === 'indoor' && (
         <>
           <Header
-            title="Floor selection"
+            title="Indoor floor-plan guidance"
             onBack={goBack}
             simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
             onReturnToGps={() => changeSimulatorMode(false)}
@@ -1102,91 +1084,33 @@ function AppContent() {
               {selected.data.buildingName}
             </Text>
             <Text style={styles.body}>
-              Choose a surveyed floor, then confirm it manually. Indoor
-              positioning is not available.
-            </Text>
-
-            {floorLoading && (
-              <ActivityIndicator size="small" color={COLORS.blue} />
-            )}
-            {floorError && (
-              <Text style={styles.errorText}>{floorError}</Text>
-            )}
-            {!floorLoading && !floorError && availableFloors.length === 0 && (
-              <Text style={styles.body}>
-                No floor records are available for this building yet.
-              </Text>
-            )}
-
-            {availableFloors.map(floor => (
-              <Button
-                key={floor.id}
-                label={`${floor.floorLabel}${floor.floorNumber === selected.data.floorNumber ? ' · destination floor' : ''}`}
-                onPress={() => setSelectedFloor(floor)}
-                secondary={selectedFloor?.id !== floor.id}
-              />
-            ))}
-
-            {selectedFloor && (
-              <View style={styles.infoCard}>
-                <Info label="Selected floor" value={selectedFloor.floorLabel} />
-                <Info
-                  label="Confirmation"
-                  value="Manual only — no indoor GPS"
-                />
-              </View>
-            )}
-
-            <Button
-              label="Confirm floor and continue"
-              onPress={() => setScreen('indoor')}
-              disabled={!selectedFloor}
-            />
-          </ScrollView>
-        </>
-      )}
-
-      {screen === 'indoor' && selected?.type === 'indoor' && (
-        <>
-          <Header
-            title="Indoor route"
-            onBack={goBack}
-            simulatorEnabled={DEVELOPMENT_SIMULATOR_AVAILABLE && simulatorEnabled}
-            onReturnToGps={() => changeSimulatorMode(false)}
-          />
-
-          <ScrollView contentContainerStyle={styles.content}>
-            <Text style={styles.destinationTitle}>
-              Indoor navigation data unavailable
-            </Text>
-
-            <Text style={styles.body}>
-              {selected.data.buildingName} · {selectedFloor?.floorLabel ?? selected.data.floorLabel}
+              Your destination is {selected.data.roomLabel}
+              {selected.data.name ? ` (${selected.data.name})` : ''} on the{' '}
+              {indoorGuidance?.floorLabel}. Please proceed to that floor and{' '}
+              {indoorGuidance?.highlightRegion
+                ? 'locate the highlighted room.'
+                : 'locate the room; its highlight still needs configuration.'}
             </Text>
 
             <View style={styles.infoCard}>
               <Info
-                label="Floor plan"
-                value={
-                  selectedFloor?.floorPlanAsset
-                    ? 'A floor plan asset is listed, but no indoor map is loaded in this app.'
-                    : 'Not surveyed or added yet.'
-                }
+                label="Destination room"
+                value={selected.data.roomLabel}
+              />
+              {selected.data.name ? (
+                <Info label="Room name" value={selected.data.name} />
+              ) : null}
+              <Info
+                label="Floor"
+                value={indoorGuidance?.floorLabel ?? selected.data.floorLabel}
               />
               <Info
-                label="Indoor routing graph"
-                value="Indoor route nodes and edges are not available."
-              />
-              <Info
-                label="Position source"
-                value="Manual floor confirmation only — no indoor GPS."
+                label="Positioning"
+                value="Static floor plan · no indoor GPS or routing"
               />
             </View>
 
-            <Text style={styles.body}>
-              You can continue through the indoor navigation flow for testing,
-              but this screen does not show a fictional floor plan or route.
-            </Text>
+            {indoorGuidance && <FloorPlanViewer room={indoorGuidance} />}
 
             <Button
               label="I've reached the destination"

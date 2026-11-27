@@ -29,6 +29,17 @@ export const sampleFacilities: Facility[] = [
     roomLabel: 'Room 112B',
     destinationNodeId: 'b1-112b-door',
   },
+  {
+    id: 'b1-room-121',
+    name: '',
+    category: 'Room',
+    buildingId: 'building-1',
+    buildingName: 'Building 1',
+    floorNumber: 2,
+    floorLabel: '2nd Floor',
+    roomLabel: 'Room 121',
+    destinationNodeId: 'b1-121-door',
+  },
 
   // BUILDING 2 — GROUND FLOOR
   {
@@ -154,7 +165,6 @@ export const sampleFacilities: Facility[] = [
     roomLabel: 'Room 315',
     destinationNodeId: 'b3-315-door',
   },
-
   // BUILDING 3 — SECOND FLOOR
   {
     id: 'b3-room-321',
@@ -225,6 +235,19 @@ export const sampleFacilities: Facility[] = [
     floorLabel: '4th Floor',
     roomLabel: 'CSG area',
     destinationNodeId: 'b3-csg-door',
+  },
+
+  // BUILDING 3 — FIFTH FLOOR
+  {
+    id: 'b3-room-355',
+    name: '',
+    category: 'Room',
+    buildingId: 'building-3',
+    buildingName: 'Building 3',
+    floorNumber: 5,
+    floorLabel: '5th Floor',
+    roomLabel: 'Room 355',
+    destinationNodeId: 'b3-355-door',
   },
 
   // HOSTEL — GROUND FLOOR
