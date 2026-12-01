@@ -50,6 +50,7 @@ import type { SimulatorStartLocation } from '../simulator/simulator';
 import CampusMapView from '../components/CampusMapView';
 import RouteProgressSlider from '../components/RouteProgressSlider';
 import FloorPlanViewer from '../components/FloorPlanViewer';
+import DestinationTypeIcon from '../components/DestinationTypeIcon';
 import AppButton from '../components/AppButton';
 import AppHeader from '../components/AppHeader';
 import Info from '../components/InfoRow';
@@ -707,7 +708,7 @@ export default function CampusNavigation() {
                     onPress={() => selectDestination(item)}
                   >
                     <View style={styles.resultIcon}>
-                      <Text style={styles.resultIconText}>I</Text>
+                      <DestinationTypeIcon type="indoor" />
                     </View>
 
                     <View style={{ flex: 1 }}>
@@ -748,7 +749,7 @@ export default function CampusNavigation() {
                     onPress={() => selectDestination(item)}
                   >
                     <View style={styles.resultIcon}>
-                      <Text style={styles.resultIconText}>O</Text>
+                      <DestinationTypeIcon type="outdoor" />
                     </View>
 
                     <View style={{ flex: 1 }}>
@@ -1485,11 +1486,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.pale,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  resultIconText: {
-    color: COLORS.blue,
-    fontWeight: '800',
-    fontSize: 18,
   },
   resultName: {
     color: COLORS.text,
