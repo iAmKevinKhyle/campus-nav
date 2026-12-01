@@ -25,9 +25,13 @@ import type {
   Facility,
   CampusPlace,
 } from '../types/campus';
-import { getCurrentCoordinates } from '../location/location';
+import {
+  getCurrentCoordinates,
+  watchCurrentCoordinates,
+} from '../location/location';
 import type { CurrentCoordinates } from '../location/location';
 import { getNavigationCoordinates } from '../location/navigationLocationProvider';
+import { resolveCampusMapLocation } from '../location/navigationLocationResolver';
 import type { NavigationLocationSource } from '../location/navigationLocationResolver';
 import {
   calculateOutdoorRoute,
@@ -172,8 +176,9 @@ export default function CampusNavigation() {
   const [selected, setSelected] = useState<Destination | null>(null);
   const [screen, setScreen] = useState<Screen>('home');
   const [gpsLocation, setGpsLocation] = useState<CurrentCoordinates | null>(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(true);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [locationRetryCount, setLocationRetryCount] = useState(0);
   const [outdoorRoute, setOutdoorRoute] = useState<OutdoorRoute | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -210,6 +215,37 @@ export default function CampusNavigation() {
 
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!ready || simulatorEnabled) return;
+
+    let active = true;
+    let subscription: { remove: () => void } | null = null;
+
+    void watchCurrentCoordinates(setGpsLocation)
+      .then(nextSubscription => {
+        if (!active) {
+          nextSubscription.remove();
+          return;
+        }
+        subscription = nextSubscription;
+        setGpsLoading(false);
+      })
+      .catch(error => {
+        if (!active) return;
+        setGpsError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to retrieve your location.'
+        );
+        setGpsLoading(false);
+      });
+
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, [ready, simulatorEnabled, locationRetryCount]);
 
   const destinations = useMemo<Destination[]>(() => {
     const indoor: Destination[] = facilities.map(data => ({
@@ -293,6 +329,8 @@ export default function CampusNavigation() {
     if (!DEVELOPMENT_SIMULATOR_AVAILABLE) return;
 
     setSimulatorEnabled(enabled);
+    setGpsLoading(!enabled);
+    if (!enabled) setGpsError(null);
     clearCalculatedRoute();
 
     if (screen !== 'home' && screen !== 'details') {
@@ -428,6 +466,26 @@ export default function CampusNavigation() {
   const indoorGuidance = selected?.type === 'indoor'
     ? getRoomGuidance(selected.data)
     : null;
+
+  const campusMapLocation = resolveCampusMapLocation(
+    DEVELOPMENT_SIMULATOR_AVAILABLE,
+    simulatorEnabled,
+    gpsLocation,
+    simulatedPosition
+  );
+
+  const retryLocationTracking = () => {
+    setGpsLocation(null);
+    setGpsError(null);
+    setGpsLoading(true);
+    setLocationRetryCount(count => count + 1);
+  };
+
+  const chooseAnotherDestination = () => {
+    setSelected(null);
+    clearCalculatedRoute();
+    setScreen('home');
+  };
 
   const goBack = () => {
     if (screen === 'details') {
@@ -579,6 +637,41 @@ export default function CampusNavigation() {
                   </>
                 )}
               </View>
+            )}
+
+            {campusMapLocation.visible && (
+              <>
+                <CampusMapView
+                  route={null}
+                  currentPosition={campusMapLocation.currentPosition}
+                  destinationName={undefined}
+                  locationSource={campusMapLocation.locationSource}
+                />
+                <View style={styles.locationStatus}>
+                  <Text style={styles.locationStatusText}>
+                    {simulatorEnabled && DEVELOPMENT_SIMULATOR_AVAILABLE
+                      ? 'Showing simulated position.'
+                      : gpsError
+                        ? gpsError
+                        : gpsLocation?.accuracy !== null
+                          && gpsLocation?.accuracy !== undefined
+                          && gpsLocation.accuracy > 35
+                          ? `GPS accuracy is low (±${gpsLocation.accuracy.toFixed(0)} m). Wait for a stronger signal before routing.`
+                          : gpsLocation
+                            ? `Real GPS location updating · accuracy ±${gpsLocation.accuracy?.toFixed(0) ?? 'unknown'} m`
+                            : gpsLoading
+                              ? 'Getting your real GPS location…'
+                              : 'Waiting for a real GPS location.'}
+                  </Text>
+                  {!simulatorEnabled && gpsError && (
+                    <AppButton
+                      label="Retry location"
+                      onPress={retryLocationTracking}
+                      secondary
+                    />
+                  )}
+                </View>
+              </>
             )}
 
             <Text style={styles.sectionTitle}>
@@ -792,18 +885,16 @@ export default function CampusNavigation() {
           />
 
           <ScrollView contentContainerStyle={styles.content}>
-            {DEVELOPMENT_SIMULATOR_AVAILABLE && (
-              <CampusMapView
-                route={outdoorRoute}
-                currentPosition={
-                  routeLocationSource === 'simulator'
-                    ? simulatedPosition
-                    : gpsLocation
-                }
-                destinationName={destinationName()}
-                locationSource={routeLocationSource}
-              />
-            )}
+            <CampusMapView
+              route={outdoorRoute}
+              currentPosition={
+                routeLocationSource === 'simulator'
+                  ? simulatedPosition
+                  : gpsLocation
+              }
+              destinationName={destinationName()}
+              locationSource={routeLocationSource}
+            />
 
             <View style={styles.infoCard}>
               <Text style={styles.mapTitle}>
@@ -859,6 +950,12 @@ export default function CampusNavigation() {
             {routeError && (
               <Text style={styles.errorText}>{routeError}</Text>
             )}
+
+            <AppButton
+              label="Choose another destination"
+              onPress={chooseAnotherDestination}
+              secondary
+            />
 
             <Text style={styles.destinationTitle}>
               Walk to {destinationName()}
@@ -1222,6 +1319,17 @@ const styles = StyleSheet.create({
     color: '#9A3412',
     fontSize: 13,
     fontWeight: '700',
+    lineHeight: 19,
+  },
+  locationStatus: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  locationStatusText: {
+    color: '#1E3A8A',
+    fontSize: 13,
     lineHeight: 19,
   },
   simulatorChoices: {
