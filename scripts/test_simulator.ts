@@ -11,7 +11,10 @@ import {
   listSimulatorStartLocations,
   moveAlongSimulationPath,
 } from '../src/simulator/simulator';
-import { createNavigationLocationProvider } from '../src/location/navigationLocationResolver';
+import {
+  createNavigationLocationProvider,
+  resolveCampusMapLocation,
+} from '../src/location/navigationLocationResolver';
 import {
   projectCampusMapFeatureCollection,
   toCampusMapViewportPoint,
@@ -143,6 +146,81 @@ async function runSimulatorTests() {
     longitude: 120.9,
     accuracy: 3,
   };
+  const developmentGpsMap = resolveCampusMapLocation(
+    true,
+    false,
+    gpsPosition,
+    gatePosition
+  );
+  const developmentSimulatorMap = resolveCampusMapLocation(
+    true,
+    true,
+    gpsPosition,
+    gatePosition
+  );
+  const previewMap = resolveCampusMapLocation(
+    false,
+    false,
+    gpsPosition,
+    gatePosition
+  );
+  const updatedGpsPosition = {
+    ...gpsPosition,
+    longitude: gpsPosition.longitude + 0.00001,
+  };
+  const updatedPreviewMap = resolveCampusMapLocation(
+    false,
+    false,
+    updatedGpsPosition,
+    gatePosition
+  );
+  const productionMap = resolveCampusMapLocation(
+    false,
+    true,
+    gpsPosition,
+    gatePosition
+  );
+  const waitingForGpsMap = resolveCampusMapLocation(
+    false,
+    false,
+    null,
+    gatePosition
+  );
+  assert(
+    developmentGpsMap.visible
+      && developmentGpsMap.currentPosition === gpsPosition
+      && developmentGpsMap.locationSource === 'gps',
+    'Development map must display real GPS when the simulator is off.'
+  );
+  assert(
+    developmentSimulatorMap.visible
+      && developmentSimulatorMap.currentPosition === gatePosition
+      && developmentSimulatorMap.locationSource === 'simulator',
+    'Development map must display simulated position when enabled.'
+  );
+  assert(
+    previewMap.visible
+      && previewMap.currentPosition === gpsPosition
+      && previewMap.locationSource === 'gps',
+    'Preview map must remain visible and use real GPS.'
+  );
+  assert(
+    updatedPreviewMap.currentPosition === updatedGpsPosition,
+    'Preview map location state must follow subsequent real GPS updates.'
+  );
+  assert(
+    productionMap.visible
+      && productionMap.currentPosition === gpsPosition
+      && productionMap.locationSource === 'gps',
+    'Production must ignore simulator state and display real GPS.'
+  );
+  assert(
+    waitingForGpsMap.visible
+      && waitingForGpsMap.currentPosition === null
+      && waitingForGpsMap.locationSource === null,
+    'The campus map must remain visible before GPS has a location fix.'
+  );
+
   let gpsReads = 0;
   const getGpsReadCount = () => gpsReads;
   const developmentProvider = createNavigationLocationProvider(
