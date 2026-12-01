@@ -78,16 +78,16 @@ export default function FloorPlanViewer({ room }: { room: Room }) {
           >
             <Polygon
               points={polygonPoints}
-              fill="#FACC15"
-              fillOpacity={0.4}
-              stroke="#DC2626"
+              fill="#4EDCF4"
+              fillOpacity={0.36}
+              stroke="#40D7B3"
               strokeWidth={0.004}
               strokeLinejoin="round"
             />
             <SvgText
               x={labelPoint.x}
               y={labelPoint.y}
-              fill="#991B1B"
+              fill="#06202A"
               fontSize={0.027}
               fontWeight="bold"
               textAnchor="middle"
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
+    borderColor: '#31556B',
+    backgroundColor: '#0A1B2A',
   },
   floorPlanImage: {
     width: '100%',
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#102A3A',
     borderRadius: 9,
     padding: 10,
   },
@@ -161,38 +161,38 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderWidth: 2,
-    borderColor: '#DC2626',
-    backgroundColor: '#FACC1566',
+    borderColor: '#40D7B3',
+    backgroundColor: '#4EDCF466',
     borderRadius: 3,
   },
   legendText: {
-    color: '#7F1D1D',
+    color: '#C8F6FC',
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
   },
   needsConfiguration: {
-    color: '#92400E',
+    color: '#FFC477',
     fontSize: 13,
     lineHeight: 19,
   },
   assetCaption: {
-    color: '#64748B',
+    color: '#8FAABC',
     fontSize: 10,
   },
   messageCard: {
     borderRadius: 12,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#102A3A',
     padding: 16,
     gap: 6,
   },
   messageTitle: {
-    color: '#9A3412',
+    color: '#FFC477',
     fontSize: 15,
     fontWeight: '800',
   },
   message: {
-    color: '#7C2D12',
+    color: '#C6DCE8',
     fontSize: 13,
     lineHeight: 19,
   },

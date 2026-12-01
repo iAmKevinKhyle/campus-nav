@@ -67,14 +67,14 @@ type Screen =
   | 'arrived';
 
 const COLORS = {
-  navy: '#14213D',
-  blue: '#2563EB',
-  pale: '#EFF6FF',
-  bg: '#F5F7FB',
-  text: '#172033',
-  muted: '#64748B',
-  border: '#E2E8F0',
-  green: '#15803D',
+  navy: '#89DCEB',
+  blue: '#4EDCF4',
+  pale: '#102A3A',
+  bg: '#07121E',
+  text: '#E6F3FA',
+  muted: '#94AABC',
+  border: '#1D3445',
+  green: '#40D7B3',
 };
 
 const SIMULATOR_START_LOCATIONS = DEVELOPMENT_SIMULATOR_AVAILABLE
@@ -516,7 +516,7 @@ export default function CampusNavigation() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       {screen === 'home' && (
         <>
@@ -682,7 +682,7 @@ export default function CampusNavigation() {
               value={query}
               onChangeText={setQuery}
               placeholder="Search library, room, gate, canteen…"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#7895A8"
               style={styles.search}
             />
 
@@ -846,7 +846,7 @@ export default function CampusNavigation() {
             )}
 
             {routeError && (
-              <Text style={{ color: 'red' }}>
+              <Text style={styles.errorText}>
                 {routeError}
               </Text>
             )}
@@ -1292,11 +1292,11 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   devCard: {
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#111D2B',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#FDBA74',
+    borderColor: '#765630',
     gap: 12,
   },
   simulatorToggleRow: {
@@ -1310,25 +1310,27 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   simulatorOn: {
-    color: '#B45309',
+    color: '#FFC477',
   },
   simulatorOff: {
     color: COLORS.green,
   },
   simulatorWarning: {
-    color: '#9A3412',
+    color: '#E7BD8E',
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 19,
   },
   locationStatus: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: '#0E2232',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     gap: 8,
   },
   locationStatusText: {
-    color: '#1E3A8A',
+    color: '#B5D9E8',
     fontSize: 13,
     lineHeight: 19,
   },
@@ -1339,14 +1341,14 @@ const styles = StyleSheet.create({
   simulatorChoice: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1C2A',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
   simulatorChoiceSelected: {
     borderColor: COLORS.blue,
-    backgroundColor: COLORS.pale,
+    backgroundColor: '#123746',
   },
   simulatorChoiceText: {
     color: COLORS.text,
@@ -1357,7 +1359,7 @@ const styles = StyleSheet.create({
     color: COLORS.blue,
   },
   simulatorPosition: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0A1927',
     borderRadius: 12,
     padding: 12,
     gap: 10,
@@ -1370,12 +1372,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorText: {
-    color: '#B91C1C',
+    color: '#FDA4AF',
     fontSize: 13,
     lineHeight: 19,
   },
   mapCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 20,
     padding: 14,
     borderWidth: 1,
@@ -1393,7 +1395,7 @@ const styles = StyleSheet.create({
   },
   mapCanvas: {
     height: 210,
-    backgroundColor: '#E9F2E8',
+    backgroundColor: '#0C1C28',
     borderRadius: 14,
     marginTop: 12,
     overflow: 'hidden',
@@ -1404,13 +1406,13 @@ const styles = StyleSheet.create({
     left: 0,
     width: '100%',
     height: 9,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1D3445',
   },
   building: {
     position: 'absolute',
-    backgroundColor: '#CBD5E1',
+    backgroundColor: '#183247',
     borderWidth: 1,
-    borderColor: '#94A3B8',
+    borderColor: '#31556B',
     padding: 10,
     borderRadius: 7,
   },
@@ -1426,7 +1428,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#2563EB33',
+    backgroundColor: '#4EDCF433',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1436,7 +1438,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: COLORS.blue,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: '#E6F3FA',
   },
   mapFootnote: {
     color: COLORS.muted,
@@ -1457,7 +1459,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   search: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 13,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1470,7 +1472,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1512,7 +1514,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0B1927',
   },
   back: {
     color: COLORS.blue,
@@ -1557,7 +1559,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   infoCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
@@ -1590,12 +1592,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: '#06202A',
     fontWeight: '800',
     fontSize: 15,
   },
   secondaryButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderWidth: 1,
     borderColor: COLORS.border,
   },
@@ -1613,7 +1615,7 @@ const styles = StyleSheet.create({
   },
   routeMap: {
     height: 230,
-    backgroundColor: '#EAF1E9',
+    backgroundColor: '#0B1B28',
     borderRadius: 18,
     overflow: 'hidden',
     position: 'relative',
@@ -1625,14 +1627,14 @@ const styles = StyleSheet.create({
     top: '50%',
     height: 24,
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1D3445',
   },
   routeRoadVertical: {
     position: 'absolute',
     left: '48%',
     width: 24,
     height: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1D3445',
   },
   routeStart: {
     position: 'absolute',
@@ -1651,7 +1653,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   routePinText: {
-    color: '#FFFFFF',
+    color: '#071624',
     fontSize: 10,
     fontWeight: '800',
   },
@@ -1688,7 +1690,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   floorPlan: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 18,
     padding: 15,
     borderWidth: 1,
@@ -1697,10 +1699,10 @@ const styles = StyleSheet.create({
   corridor: {
     marginTop: 16,
     height: 58,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: '#123247',
     borderTopWidth: 2,
     borderBottomWidth: 2,
-    borderColor: '#93C5FD',
+    borderColor: '#285B73',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1739,7 +1741,7 @@ const styles = StyleSheet.create({
   routeLine: {
     marginTop: 16,
     padding: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#112437',
     borderRadius: 8,
     alignItems: 'center',
   },

@@ -129,7 +129,7 @@ export default function CampusMapView({
           y={0}
           width={viewBoxWidth}
           height={viewBoxHeight}
-          fill="#F0F6ED"
+          fill="#0A1B2A"
         />
 
         {CAMPUS_MAP_FEATURES
@@ -159,17 +159,17 @@ export default function CampusMapView({
               <G key={feature.id}>
                 <Path
                   d={polygonPath(feature.geometry.coordinates)}
-                  fill="#CFD9E1"
+                  fill="#183247"
                   fillOpacity={0.88}
                   fillRule="evenodd"
-                  stroke="#64748B"
+                  stroke="#31556B"
                   strokeWidth={0.9}
                 />
                 {labelPosition && (
                   <SvgText
                     x={labelPosition[0]}
                     y={labelPosition[1]}
-                    fill="#233044"
+                    fill="#C5DDE9"
                     fontSize={4.5}
                     fontWeight="700"
                     textAnchor="middle"
@@ -199,7 +199,7 @@ export default function CampusMapView({
                 key={feature.id}
                 points={points}
                 fill="none"
-                stroke={isDirtPath ? '#A8793E' : '#829A8B'}
+                stroke={isDirtPath ? '#A88759' : '#3E716A'}
                 strokeWidth={isDirtPath ? 1.8 : 2}
                 strokeDasharray={isDirtPath ? '2.5 1.7' : undefined}
                 strokeLinecap="round"
@@ -238,8 +238,8 @@ export default function CampusMapView({
                     width={4}
                     height={4}
                     rx={0.5}
-                    fill={isRouteDestination ? '#C026D3' : '#E99B27'}
-                    stroke="#FFFFFF"
+                    fill={isRouteDestination ? '#D58BFF' : '#FFC477'}
+                    stroke="#D8F4FC"
                     strokeWidth={0.8}
                   />
                 ) : (
@@ -247,8 +247,8 @@ export default function CampusMapView({
                     cx={x}
                     cy={y}
                     r={isRouteDestination ? 3.1 : 2.2}
-                    fill={isRouteDestination ? '#C026D3' : '#2563A6'}
-                    stroke="#FFFFFF"
+                    fill={isRouteDestination ? '#D58BFF' : '#4E8DEB'}
+                    stroke="#D8F4FC"
                     strokeWidth={0.8}
                   />
                 )}
@@ -256,7 +256,7 @@ export default function CampusMapView({
                   <SvgText
                     x={x + 3}
                     y={y - 2}
-                    fill="#263238"
+                    fill="#C5DDE9"
                     fontSize={4.1}
                     fontWeight="600"
                   >
@@ -272,7 +272,7 @@ export default function CampusMapView({
             <Polyline
               points={routePoints}
               fill="none"
-              stroke="#FFFFFF"
+              stroke="#173044"
               strokeWidth={5}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -280,7 +280,7 @@ export default function CampusMapView({
             <Polyline
               points={routePoints}
               fill="none"
-              stroke="#E4472E"
+              stroke="#4EDCF4"
               strokeWidth={2.8}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -294,14 +294,14 @@ export default function CampusMapView({
               cx={routeStart[0]}
               cy={routeStart[1]}
               r={3.1}
-              fill="#16834A"
-              stroke="#FFFFFF"
+              fill="#40D7B3"
+              stroke="#D8F4FC"
               strokeWidth={1}
             />
             <SvgText
               x={routeStart[0]}
               y={routeStart[1] + 1.5}
-              fill="#FFFFFF"
+              fill="#06202A"
               fontSize={3.4}
               fontWeight="800"
               textAnchor="middle"
@@ -317,14 +317,14 @@ export default function CampusMapView({
               cx={routeEnd[0]}
               cy={routeEnd[1]}
               r={3.1}
-              fill="#C026D3"
-              stroke="#FFFFFF"
+              fill="#D58BFF"
+              stroke="#D8F4FC"
               strokeWidth={1}
             />
             <SvgText
               x={routeEnd[0]}
               y={routeEnd[1] + 1.5}
-              fill="#FFFFFF"
+              fill="#06202A"
               fontSize={3.4}
               fontWeight="800"
               textAnchor="middle"
@@ -340,17 +340,17 @@ export default function CampusMapView({
               cx={toCampusMapViewportPoint(currentMapPosition)[0]}
               cy={toCampusMapViewportPoint(currentMapPosition)[1]}
               r={4.4}
-              fill="#2563EB"
-              fillOpacity={0.22}
-              stroke="#2563EB"
+              fill="#4EDCF4"
+              fillOpacity={0.2}
+              stroke="#4EDCF4"
               strokeWidth={1.3}
             />
             <Circle
               cx={toCampusMapViewportPoint(currentMapPosition)[0]}
               cy={toCampusMapViewportPoint(currentMapPosition)[1]}
               r={1.8}
-              fill="#2563EB"
-              stroke="#FFFFFF"
+              fill="#4EDCF4"
+              stroke="#D8F4FC"
               strokeWidth={0.7}
             />
           </G>
@@ -406,11 +406,11 @@ function LegendItem({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#D9E2E8',
+    borderColor: '#1D3445',
     gap: 8,
   },
   header: {
@@ -423,12 +423,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    color: '#172033',
+    color: '#E6F3FA',
     fontSize: 15,
     fontWeight: '800',
   },
   subtitle: {
-    color: '#64748B',
+    color: '#8FAABC',
     fontSize: 10,
     marginTop: 2,
   },
@@ -441,15 +441,15 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   simulatorBadge: {
-    color: '#9A3412',
-    backgroundColor: '#FFEDD5',
+    color: '#FFC477',
+    backgroundColor: '#382B1D',
   },
   gpsBadge: {
-    color: '#166534',
-    backgroundColor: '#DCFCE7',
+    color: '#40D7B3',
+    backgroundColor: '#10352F',
   },
   destination: {
-    color: '#334155',
+    color: '#C6DCE8',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -460,12 +460,12 @@ const styles = StyleSheet.create({
   },
   routeName: {
     flex: 1,
-    color: '#334155',
+    color: '#E6F3FA',
     fontSize: 12,
     fontWeight: '700',
   },
   routeDistance: {
-    color: '#C2410C',
+    color: '#4EDCF4',
     fontSize: 12,
     fontWeight: '800',
   },
@@ -485,33 +485,33 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   legend_building: {
-    backgroundColor: '#CFD9E1',
+    backgroundColor: '#183247',
     borderWidth: 1,
-    borderColor: '#64748B',
+    borderColor: '#31556B',
   },
   legend_path: {
     width: 14,
     height: 3,
-    backgroundColor: '#829A8B',
+    backgroundColor: '#3E716A',
   },
   legend_entrance: {
-    backgroundColor: '#E99B27',
+    backgroundColor: '#FFC477',
   },
   legend_landmark: {
-    backgroundColor: '#2563A6',
+    backgroundColor: '#4E8DEB',
     borderRadius: 5,
   },
   legend_route: {
     width: 14,
     height: 3,
-    backgroundColor: '#E4472E',
+    backgroundColor: '#4EDCF4',
   },
   legend_position: {
     borderRadius: 5,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#4EDCF4',
   },
   legendLabel: {
-    color: '#475569',
+    color: '#8FAABC',
     fontSize: 10,
   },
 });

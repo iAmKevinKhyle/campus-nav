@@ -54,7 +54,7 @@ export default function AppButton({
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#4EDCF4',
     paddingVertical: 15,
     paddingHorizontal: 18,
     borderRadius: 13,
@@ -62,19 +62,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: '#06202A',
     fontWeight: '800',
     fontSize: 15,
   },
   secondaryButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0D1B2A',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#1D3445',
   },
   buttonDisabled: {
     opacity: 0.5,
   },
   secondaryButtonText: {
-    color: '#172033',
+    color: '#E6F3FA',
   },
 });

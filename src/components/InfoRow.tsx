@@ -37,11 +37,11 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   label: {
-    color: '#64748B',
+    color: '#94AABC',
     fontSize: 13,
   },
   value: {
-    color: '#172033',
+    color: '#E6F3FA',
     fontWeight: '700',
     fontSize: 13,
     flexShrink: 1,

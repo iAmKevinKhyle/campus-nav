@@ -126,12 +126,12 @@ const styles = StyleSheet.create({
   track: {
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: '#254255',
     overflow: 'hidden',
   },
   progress: {
     height: '100%',
-    backgroundColor: '#2563EB',
+    backgroundColor: '#4EDCF4',
   },
   thumb: {
     position: 'absolute',
@@ -140,12 +140,12 @@ const styles = StyleSheet.create({
     marginLeft: -8,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#2563EB',
+    borderColor: '#D8F4FC',
+    backgroundColor: '#4EDCF4',
     elevation: 2,
   },
   valueLabel: {
-    color: '#475569',
+    color: '#94AABC',
     fontSize: 11,
     textAlign: 'right',
   },
