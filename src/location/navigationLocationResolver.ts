@@ -7,6 +7,33 @@ export type NavigationCoordinates = {
   source: NavigationLocationSource;
 };
 
+export type CampusMapLocationState = {
+  visible: true;
+  currentPosition: CurrentCoordinates | null;
+  locationSource: NavigationLocationSource | null;
+};
+
+export function resolveCampusMapLocation(
+  isDevelopmentBuild: boolean,
+  simulatorEnabled: boolean,
+  gpsCoordinates: CurrentCoordinates | null,
+  simulatedCoordinates: CurrentCoordinates | null
+): CampusMapLocationState {
+  if (isDevelopmentBuild && simulatorEnabled) {
+    return {
+      visible: true,
+      currentPosition: simulatedCoordinates,
+      locationSource: 'simulator',
+    };
+  }
+
+  return {
+    visible: true,
+    currentPosition: gpsCoordinates,
+    locationSource: gpsCoordinates ? 'gps' : null,
+  };
+}
+
 export function createNavigationLocationProvider(
   isDevelopmentBuild: boolean,
   getRealCoordinates: () => Promise<CurrentCoordinates>
